@@ -16,14 +16,42 @@ function parseBlockState(raw) {
   return { name, props };
 }
 
-function easeOutBack(t) {
-  const c1 = 1.25;
-  const c3 = c1 + 1;
-  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
-}
-
 function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
+}
+
+function smootherstep(t) {
+  const x = clamp(t, 0, 1);
+  return x * x * x * (x * (x * 6 - 15) + 10);
+}
+
+function easeOutQuint(t) {
+  const x = clamp(t, 0, 1);
+  return 1 - Math.pow(1 - x, 5);
+}
+
+/**
+ * 分段平滑关键帧插值（保证单调连续、无突变）
+ */
+function sampleKeyframes(keyframes, p) {
+  const t = clamp(p, 0, 1);
+  if (t <= keyframes[0].p) return keyframes[0];
+  const last = keyframes[keyframes.length - 1];
+  if (t >= last.p) return last;
+
+  for (let i = 0; i < keyframes.length - 1; i++) {
+    const a = keyframes[i];
+    const b = keyframes[i + 1];
+    if (t >= a.p && t <= b.p) {
+      const u = smootherstep((t - a.p) / (b.p - a.p));
+      const out = {};
+      for (const k of Object.keys(a)) {
+        out[k] = a[k] + (b[k] - a[k]) * u;
+      }
+      return out;
+    }
+  }
+  return last;
 }
 
 export class SkyblockScene {
@@ -34,6 +62,8 @@ export class SkyblockScene {
 
     this.targetScroll = 0;
     this.smoothScroll = 0;
+    this.scrollVel = 0;
+
     this.previewMode = false;
     this.previewProgress = 1.0;
 
@@ -42,12 +72,14 @@ export class SkyblockScene {
     this.smoothMouseX = 0;
     this.smoothMouseY = 0;
 
-    // 预览模式自由轨道视角
+    this.smoothShiftX = -0.19;
+    this.smoothShiftY = 0;
+
     this.orbit = {
-      yaw: 0.68,
-      pitch: 0.36,
+      yaw: 0.62,
+      pitch: 0.32,
       distance: 26,
-      target: new THREE.Vector3(0, 1.8, -1.5),
+      target: new THREE.Vector3(0, 1.8, -1.2),
       dragging: false,
       lastX: 0,
       lastY: 0,
@@ -64,7 +96,7 @@ export class SkyblockScene {
 
     this._initRenderer();
     this._initScene();
-    this._initCameraPaths();
+    this._initCameraRig();
     this._buildWorld();
     this._buildAtmosphere();
     this._bindEvents();
@@ -82,42 +114,41 @@ export class SkyblockScene {
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.14;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   }
 
   _initScene() {
     this.scene = new THREE.Scene();
-    // 苹果摄影棚级克制深灰黑渐变背景，突出色彩鲜活的空岛本身
     this.bgColors = [
-      new THREE.Color('#070a0f'),
-      new THREE.Color('#090d14'),
-      new THREE.Color('#070f13'),
-      new THREE.Color('#060c11'),
-      new THREE.Color('#05080c'),
+      new THREE.Color('#05070b'),
+      new THREE.Color('#070b11'),
+      new THREE.Color('#060d11'),
+      new THREE.Color('#050a0e'),
+      new THREE.Color('#040609'),
     ];
     this.currentBg = this.bgColors[0].clone();
     this.scene.background = this.currentBg;
-    this.scene.fog = new THREE.FogExp2(this.currentBg.getHex(), 0.0105);
+    this.scene.fog = new THREE.FogExp2(this.currentBg.getHex(), 0.0095);
 
     this.camera = new THREE.PerspectiveCamera(
-      window.innerWidth < 900 ? 48 : 37,
+      window.innerWidth < 900 ? 46 : 35,
       window.innerWidth / window.innerHeight,
       0.1,
-      240
+      260
     );
 
-    const hemi = new THREE.HemisphereLight('#cfe4ff', '#162320', 0.92);
+    const hemi = new THREE.HemisphereLight('#d8eaff', '#162420', 0.96);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight('#fff7e8', 1.9);
-    sun.position.set(22, 36, 18);
+    const sun = new THREE.DirectionalLight('#fff8eb', 1.95);
+    sun.position.set(24, 38, 20);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.near = 4;
-    sun.shadow.camera.far = 96;
-    const d = 25;
+    sun.shadow.camera.far = 100;
+    const d = 26;
     sun.shadow.camera.left = -d;
     sun.shadow.camera.right = d;
     sun.shadow.camera.top = d;
@@ -125,41 +156,36 @@ export class SkyblockScene {
     sun.shadow.bias = -0.0005;
     this.scene.add(sun);
 
-    const rim = new THREE.DirectionalLight('#4ade80', 0.42);
-    rim.position.set(-22, 12, -22);
+    const rim = new THREE.DirectionalLight('#6ee7b7', 0.42);
+    rim.position.set(-22, 14, -24);
     this.scene.add(rim);
 
-    this.slimeGlowLight = new THREE.PointLight('#34d399', 0.2, 36, 1.4);
+    this.slimeGlowLight = new THREE.PointLight('#34d399', 0.25, 38, 1.4);
     this.slimeGlowLight.position.set(0, 4.5, -5);
     this.scene.add(this.slimeGlowLight);
   }
 
-  _initCameraPaths() {
-    // 配合苹果风交替留白的运镜路线：
-    // 0.00 Hero（左文右岛）→ 0.25 留白幕 1（右文左岛）→ 0.52 留白幕 2（左文右岛）→ 0.78 俯瞰工业群 → 1.00 终极圣殿全景
-    this.camPosCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(10.8, 5.2, 14.0),
-      new THREE.Vector3(16.8, 7.6, 5.8),
-      new THREE.Vector3(-16.2, 8.8, 12.6),
-      new THREE.Vector3(-18.5, 14.2, -19.8),
-      new THREE.Vector3(19.2, 9.6, 23.2),
-    ]);
+  _initCameraRig() {
+    /**
+     * 连续 360° 黄金螺旋球面运镜关键帧 + 视锥体光学移轴（shiftX）
+     * 使用 camera.setViewOffset 平移构图中心，零广角透视畸变，精准避让左右交替的文字留白
+     */
+    this.cameraKeyframes = [
+      // 01. 首屏 Hero：文字在左，初始空岛静浮于右侧黄金分割位
+      { p: 0.00, yaw: 0.62, pitch: 0.30, radius: 17.6, tx: 0.0,  ty: 1.5, tz: 0.2,  shiftX: -0.19, shiftY: -0.01 },
+      // 02. 核心特色：文字在右，镜头顺滑环绕至东侧，空岛移至左侧展示刷石机与麦田
+      { p: 0.24, yaw: 1.72, pitch: 0.37, radius: 22.0, tx: 1.8,  ty: 1.2, tz: 0.0,  shiftX:  0.19, shiftY:  0.00 },
+      // 03. 粘液生态：文字在左，镜头掠过北翼卫星反应堆，空岛移至右侧展示西翼粘液工坊
+      { p: 0.48, yaw: 3.95, pitch: 0.42, radius: 26.5, tx: -1.8, ty: 1.6, tz: -4.2, shiftX: -0.19, shiftY:  0.01 },
+      // 04. 三分钟启程：文字在右，高空俯掠能量连桥与双翼太阳能阵列，空岛位于左侧
+      { p: 0.72, yaw: 5.38, pitch: 0.45, radius: 28.8, tx: -0.5, ty: 2.0, tz: -2.8, shiftX:  0.18, shiftY:  0.01 },
+      // 05. 终景与页脚：完成 360° 螺旋回归正前偏右，居中仰望完整圣殿与绿宝石信标光柱
+      { p: 0.92, yaw: 6.72, pitch: 0.28, radius: 30.5, tx: 0.0,  ty: 3.6, tz: -1.2, shiftX:  0.00, shiftY: -0.02 },
+      { p: 1.00, yaw: 6.90, pitch: 0.26, radius: 31.5, tx: 0.0,  ty: 3.8, tz: -1.2, shiftX:  0.00, shiftY: -0.04 },
+    ];
 
-    this.camLookCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-2.6, 1.4, 0.2),
-      new THREE.Vector3(4.2, 1.1, 0.4),
-      new THREE.Vector3(-5.0, 1.8, -0.5),
-      new THREE.Vector3(-0.5, 1.6, -10.5),
-      new THREE.Vector3(0.0, 4.0, -0.8),
-    ]);
-
-    this.camLookCurveMobile = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.0, 1.0, 0.0),
-      new THREE.Vector3(2.2, 1.0, 0.2),
-      new THREE.Vector3(-3.5, 1.5, -0.5),
-      new THREE.Vector3(0.0, 1.5, -10.0),
-      new THREE.Vector3(0.0, 3.6, -1.0),
-    ]);
+    this._tempTarget = new THREE.Vector3();
+    this._tempCamPos = new THREE.Vector3();
   }
 
   _buildWorld() {
@@ -216,25 +242,26 @@ export class SkyblockScene {
       this.evolBlocks.push({
         obj,
         baseY: obj.position.y,
+        baseRotY: obj.rotation.y,
+        fromBelow: b.y <= 0,
         revealAt: b.revealAt,
         state: 0,
       });
     }
 
-    // 终局绿宝石信标光柱
     this.beaconGroup = new THREE.Group();
     this.beaconGroup.position.set(0, 3.5, 8);
-    const innerBeamGeo = new THREE.CylinderGeometry(0.18, 0.24, 44, 12, 1, true);
-    innerBeamGeo.translate(0, 22, 0);
-    const outerBeamGeo = new THREE.CylinderGeometry(0.42, 0.56, 44, 12, 1, true);
-    outerBeamGeo.translate(0, 22, 0);
+    const innerBeamGeo = new THREE.CylinderGeometry(0.17, 0.23, 46, 12, 1, true);
+    innerBeamGeo.translate(0, 23, 0);
+    const outerBeamGeo = new THREE.CylinderGeometry(0.40, 0.54, 46, 12, 1, true);
+    outerBeamGeo.translate(0, 23, 0);
 
     this.beaconInner = new THREE.Mesh(
       innerBeamGeo,
       new THREE.MeshBasicMaterial({
-        color: '#d9f99d',
+        color: '#ecfccb',
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.68,
         blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
         depthWrite: false,
@@ -245,7 +272,7 @@ export class SkyblockScene {
       new THREE.MeshBasicMaterial({
         color: '#10b981',
         transparent: true,
-        opacity: 0.3,
+        opacity: 0.28,
         blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
         depthWrite: false,
@@ -393,27 +420,26 @@ export class SkyblockScene {
 
   _buildAtmosphere() {
     const cloudMat = new THREE.MeshBasicMaterial({
-      color: '#e2eeff',
+      color: '#e8f1ff',
       transparent: true,
-      opacity: 0.08,
+      opacity: 0.06,
       depthWrite: false,
     });
     const cloudSpecs = [
-      [-34, 16, -32, 14, 1.3, 6],
-      [28, 19, -38, 18, 1.5, 8],
-      [-26, 14, 24, 12, 1.2, 5],
-      [34, 15, 20, 15, 1.2, 7],
-      [4, 23, -46, 20, 1.6, 8],
+      [-36, 17, -34, 15, 1.2, 6],
+      [30, 20, -40, 18, 1.4, 8],
+      [-28, 14, 26, 12, 1.1, 5],
+      [36, 15, 22, 15, 1.2, 7],
     ];
     for (const [cx, cy, cz, w, h, d] of cloudSpecs) {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), cloudMat);
       mesh.position.set(cx, cy, cz);
-      mesh.userData = { speed: 0.16 + Math.random() * 0.12 };
+      mesh.userData = { speed: 0.14 + Math.random() * 0.1 };
       this.scene.add(mesh);
       this.clouds.push(mesh);
     }
 
-    const count = 130;
+    const count = 110;
     const positions = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;
@@ -425,10 +451,10 @@ export class SkyblockScene {
     const moteGeo = new THREE.BufferGeometry();
     moteGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     this.moteMat = new THREE.PointsMaterial({
-      color: '#4ade80',
-      size: 0.17,
+      color: '#6ee7b7',
+      size: 0.15,
       transparent: true,
-      opacity: 0.3,
+      opacity: 0.26,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -441,7 +467,7 @@ export class SkyblockScene {
       const w = window.innerWidth;
       const h = window.innerHeight;
       this.camera.aspect = w / h;
-      this.camera.fov = w < 900 ? 48 : 37;
+      this.camera.fov = w < 900 ? 46 : 35;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(w, h, false);
     };
@@ -458,8 +484,8 @@ export class SkyblockScene {
         const dy = e.clientY - this.orbit.lastY;
         this.orbit.lastX = e.clientX;
         this.orbit.lastY = e.clientY;
-        this.orbit.yaw -= dx * 0.0065;
-        this.orbit.pitch = clamp(this.orbit.pitch + dy * 0.0055, -0.35, 1.25);
+        this.orbit.yaw -= dx * 0.0062;
+        this.orbit.pitch = clamp(this.orbit.pitch + dy * 0.0052, -0.32, 1.22);
         return;
       }
       this.mouseX = (e.clientX / window.innerWidth) * 2 - 1;
@@ -480,7 +506,7 @@ export class SkyblockScene {
     this._onWheel = (e) => {
       if (!this.previewMode) return;
       e.preventDefault();
-      this.orbit.distance = clamp(this.orbit.distance + e.deltaY * 0.016, 10, 46);
+      this.orbit.distance = clamp(this.orbit.distance + e.deltaY * 0.016, 10, 48);
     };
 
     window.addEventListener('resize', this._onResize);
@@ -496,11 +522,12 @@ export class SkyblockScene {
   setPreviewMode(enabled) {
     this.previewMode = Boolean(enabled);
     if (this.previewMode) {
-      this.previewProgress = this.smoothScroll;
-      const offset = this.camera.position.clone().sub(this.orbit.target);
-      this.orbit.distance = clamp(offset.length(), 12, 36);
-      this.orbit.yaw = Math.atan2(offset.x, offset.z);
-      this.orbit.pitch = clamp(Math.asin(offset.y / offset.length()), -0.18, 1.15);
+      this.previewProgress = this.smoothScroll > 0.15 ? this.smoothScroll : 1.0;
+      const kf = sampleKeyframes(this.cameraKeyframes, this.smoothScroll);
+      this.orbit.yaw = kf.yaw;
+      this.orbit.pitch = kf.pitch;
+      this.orbit.distance = clamp(kf.radius, 14, 34);
+      this.orbit.target.set(kf.tx, kf.ty, kf.tz);
     } else {
       this._onScroll();
     }
@@ -511,7 +538,7 @@ export class SkyblockScene {
   }
 
   _updateEvolution(progress) {
-    const windowSpan = 0.065;
+    const windowSpan = 0.085;
     for (let i = 0; i < this.evolBlocks.length; i++) {
       const b = this.evolBlocks[i];
       const rawT = (progress - b.revealAt) / windowSpan;
@@ -526,22 +553,27 @@ export class SkyblockScene {
           b.obj.visible = true;
           b.obj.scale.setScalar(1);
           b.obj.position.y = b.baseY;
+          b.obj.rotation.y = b.baseRotY;
           b.state = 2;
         }
       } else {
         b.obj.visible = true;
-        b.obj.scale.setScalar(Math.max(0.001, easeOutBack(rawT)));
-        b.obj.position.y = b.baseY - (1 - rawT) * 1.45;
+        // 丝滑五次缓出（克制物理阻尼感，告别卡通弹跳）
+        const ease = easeOutQuint(rawT);
+        b.obj.scale.setScalar(Math.max(0.001, ease));
+        const travel = b.fromBelow ? -0.95 : 0.72;
+        b.obj.position.y = b.baseY + (1 - ease) * travel;
+        b.obj.rotation.y = b.baseRotY + (1 - ease) * 0.1;
         b.state = 1;
       }
     }
 
-    const beamT = clamp((progress - 0.89) / 0.08, 0, 1);
-    if (beamT > 0.01) {
+    const beamT = smootherstep((progress - 0.86) / 0.1);
+    if (beamT > 0.005) {
       this.beaconGroup.visible = true;
-      this.beaconGroup.scale.set(0.6 + beamT * 0.4, beamT, 0.6 + beamT * 0.4);
-      this.beaconInner.material.opacity = 0.72 * beamT;
-      this.beaconOuter.material.opacity = 0.3 * beamT;
+      this.beaconGroup.scale.set(0.7 + beamT * 0.3, beamT, 0.7 + beamT * 0.3);
+      this.beaconInner.material.opacity = 0.68 * beamT;
+      this.beaconOuter.material.opacity = 0.28 * beamT;
     } else {
       this.beaconGroup.visible = false;
     }
@@ -554,17 +586,24 @@ export class SkyblockScene {
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const elapsed = this.clock.elapsedTime;
 
-    const desiredProgress = this.previewMode ? this.previewProgress : this.targetScroll;
-    this.smoothScroll += (desiredProgress - this.smoothScroll) * (1 - Math.exp(-5.4 * dt));
-    this.smoothMouseX += (this.mouseX - this.smoothMouseX) * (1 - Math.exp(-3.5 * dt));
-    this.smoothMouseY += (this.mouseY - this.smoothMouseY) * (1 - Math.exp(-3.5 * dt));
+    // 临界阻尼二阶弹簧（保证滚动起止速度连续丝滑，零顿挫）
+    const desired = this.previewMode ? this.previewProgress : this.targetScroll;
+    const omega = 6.8;
+    const accel = omega * omega * (desired - this.smoothScroll) - 2 * omega * this.scrollVel;
+    this.scrollVel += accel * dt;
+    this.smoothScroll = clamp(this.smoothScroll + this.scrollVel * dt, 0, 1);
+
+    this.smoothMouseX += (this.mouseX - this.smoothMouseX) * (1 - Math.exp(-2.8 * dt));
+    this.smoothMouseY += (this.mouseY - this.smoothMouseY) * (1 - Math.exp(-2.8 * dt));
 
     const p = this.smoothScroll;
     this._updateEvolution(p);
     this.onProgressChange(p);
 
-    this.islandRoot.position.y = Math.sin(elapsed * 0.82) * 0.2;
+    // 柔和低频云端悬浮呼吸
+    this.islandRoot.position.y = Math.sin(elapsed * 0.68) * 0.16;
 
+    // 背景色彩渐进过渡
     const scaled = p * (this.bgColors.length - 1);
     const idxA = Math.floor(scaled);
     const idxB = Math.min(this.bgColors.length - 1, idxA + 1);
@@ -572,51 +611,76 @@ export class SkyblockScene {
     this.scene.background = this.currentBg;
     this.scene.fog.color.copy(this.currentBg);
 
-    this.slimeGlowLight.intensity = 0.25 + p * 1.4 + Math.sin(elapsed * 2.1) * 0.12;
+    this.slimeGlowLight.intensity = 0.22 + p * 1.35 + Math.sin(elapsed * 1.8) * 0.1;
     if (this.torchLight) {
-      this.torchLight.intensity = 2.2 + Math.sin(elapsed * 11) * 0.16 + Math.cos(elapsed * 7.3) * 0.1;
+      this.torchLight.intensity = 2.2 + Math.sin(elapsed * 9.5) * 0.14 + Math.cos(elapsed * 6.2) * 0.08;
     }
     if (this.beaconGroup.visible) {
-      this.beaconOuter.rotation.y = elapsed * 0.55;
-      this.beaconInner.rotation.y = -elapsed * 0.85;
+      this.beaconOuter.rotation.y = elapsed * 0.45;
+      this.beaconInner.rotation.y = -elapsed * 0.7;
     }
 
     for (const c of this.clouds) {
       c.position.x += c.userData.speed * dt;
-      if (c.position.x > 52) c.position.x = -52;
+      if (c.position.x > 54) c.position.x = -54;
     }
     if (this.motes) {
       const posAttr = this.motes.geometry.attributes.position;
       const arr = posAttr.array;
       for (let i = 1; i < arr.length; i += 3) {
-        arr[i] += (0.26 + p * 0.42) * dt;
+        arr[i] += (0.22 + p * 0.36) * dt;
         if (arr[i] > 16) arr[i] = -5;
       }
       posAttr.needsUpdate = true;
-      this.motes.rotation.y = elapsed * 0.03;
-      this.moteMat.opacity = 0.2 + p * 0.45;
+      this.motes.rotation.y = elapsed * 0.025;
+      this.moteMat.opacity = 0.16 + p * 0.38;
     }
 
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const isMobile = w < 900;
+
     if (this.previewMode) {
+      this.smoothShiftX += (0 - this.smoothShiftX) * (1 - Math.exp(-8 * dt));
+      this.smoothShiftY += (0 - this.smoothShiftY) * (1 - Math.exp(-8 * dt));
+
       const r = this.orbit.distance;
       const cp = Math.cos(this.orbit.pitch);
-      const desiredPos = new THREE.Vector3(
+      this._tempCamPos.set(
         this.orbit.target.x + r * Math.sin(this.orbit.yaw) * cp,
         this.orbit.target.y + r * Math.sin(this.orbit.pitch),
         this.orbit.target.z + r * Math.cos(this.orbit.yaw) * cp
       );
-      this.camera.position.lerp(desiredPos, 1 - Math.exp(-10 * dt));
+      this.camera.position.lerp(this._tempCamPos, 1 - Math.exp(-10 * dt));
       this.camera.lookAt(this.orbit.target);
     } else {
-      const isMobile = window.innerWidth < 900;
-      const desiredPos = this.camPosCurve.getPoint(p);
-      const desiredLook = (isMobile ? this.camLookCurveMobile : this.camLookCurve).getPoint(p);
-      if (!isMobile) {
-        desiredPos.x += this.smoothMouseX * 0.85;
-        desiredPos.y -= this.smoothMouseY * 0.48;
-      }
-      this.camera.position.lerp(desiredPos, 1 - Math.exp(-6.8 * dt));
-      this.camera.lookAt(desiredLook);
+      const kf = sampleKeyframes(this.cameraKeyframes, p);
+      const targetShiftX = isMobile ? 0 : kf.shiftX;
+      const targetShiftY = isMobile ? 0.07 : kf.shiftY;
+
+      this.smoothShiftX += (targetShiftX - this.smoothShiftX) * (1 - Math.exp(-6 * dt));
+      this.smoothShiftY += (targetShiftY - this.smoothShiftY) * (1 - Math.exp(-6 * dt));
+
+      const yaw = kf.yaw + (isMobile ? 0 : this.smoothMouseX * 0.038);
+      const pitch = clamp(kf.pitch - (isMobile ? 0 : this.smoothMouseY * 0.024), 0.12, 0.85);
+      const radius = isMobile ? kf.radius * 1.12 : kf.radius;
+      const cp = Math.cos(pitch);
+
+      this._tempTarget.set(kf.tx, kf.ty, kf.tz);
+      this._tempCamPos.set(
+        kf.tx + radius * Math.sin(yaw) * cp,
+        kf.ty + radius * Math.sin(pitch),
+        kf.tz + radius * Math.cos(yaw) * cp
+      );
+
+      this.camera.position.copy(this._tempCamPos);
+      this.camera.lookAt(this._tempTarget);
+    }
+
+    if (Math.abs(this.smoothShiftX) > 0.001 || Math.abs(this.smoothShiftY) > 0.001) {
+      this.camera.setViewOffset(w, h, this.smoothShiftX * w, this.smoothShiftY * h, w, h);
+    } else {
+      this.camera.clearViewOffset();
     }
 
     this.renderer.render(this.scene, this.camera);

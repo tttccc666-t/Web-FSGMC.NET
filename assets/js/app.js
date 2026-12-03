@@ -32,20 +32,79 @@ async function copyText(text, label) {
   }
 }
 
-/* ---------- 二号标题「粘液科技」呼吸绿色渐变守护 ---------- */
-function enhanceSlimefunHeadings() {
-  document.querySelectorAll('h2').forEach((h2) => {
-    if (h2.querySelector('.sf-breath')) return;
-    if (h2.textContent && h2.textContent.includes('粘液科技')) {
-      h2.innerHTML = h2.innerHTML.replace(
-        /粘液科技/g,
-        '<span class="sf-breath">粘液科技</span>'
+/* ---------- 标题「粘液科技 / 粘液空岛」Apple 呼吸渐变自动增强 ---------- */
+function enhanceBreathingHeadings() {
+  document.querySelectorAll('h1, h2').forEach((heading) => {
+    if (heading.querySelector('.sf-breath')) return;
+    const html = heading.innerHTML;
+    if (html.includes('粘液科技') || html.includes('粘液空岛')) {
+      heading.innerHTML = html.replace(
+        /(粘液科技|粘液空岛)/g,
+        '<span class="sf-breath">$1</span>'
       );
     }
   });
 }
 
-/* ---------- 实时服务器状态轮询（PHP /api/status.php） ---------- */
+/* ---------- Apple 风连续滚动视差与呼吸显隐 ---------- */
+function setupScrollChoreography() {
+  const panes = Array.from(document.querySelectorAll('[data-scroll-pane]'));
+  if (!panes.length) return;
+
+  const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (prefersReduced) return;
+
+  let ticking = false;
+  const update = () => {
+    ticking = false;
+    const vh = window.innerHeight || 1;
+
+    for (let i = 0; i < panes.length; i++) {
+      const el = panes[i];
+      const isHero = el.dataset.scrollPane === 'hero';
+      const rect = el.getBoundingClientRect();
+      const center = rect.top + rect.height * 0.5;
+      const norm = center / vh; // 0 = 顶边, 0.5 = 屏幕正中, 1 = 底边
+
+      let opacity = 1;
+      let y = 0;
+
+      if (isHero) {
+        if (norm < 0.34) {
+          const t = Math.max(0, Math.min(1, (0.34 - norm) / 0.36));
+          opacity = 1 - t;
+          y = -t * 28;
+        }
+      } else {
+        if (norm > 0.78) {
+          const t = Math.max(0, Math.min(1, (norm - 0.78) / 0.28));
+          opacity = 1 - t;
+          y = t * 32;
+        } else if (norm < 0.22) {
+          const t = Math.max(0, Math.min(1, (0.22 - norm) / 0.26));
+          opacity = 1 - t;
+          y = -t * 24;
+        }
+      }
+
+      el.style.opacity = opacity.toFixed(3);
+      el.style.transform = `translate3d(0, ${y.toFixed(1)}px, 0)`;
+    }
+  };
+
+  const requestUpdate = () => {
+    if (!ticking) {
+      ticking = true;
+      requestAnimationFrame(update);
+    }
+  };
+
+  window.addEventListener('scroll', requestUpdate, { passive: true });
+  window.addEventListener('resize', requestUpdate);
+  update();
+}
+
+/* ---------- 实时服务器状态轮询 ---------- */
 async function refreshServerStatus() {
   try {
     const res = await fetch('/api/status.php', { cache: 'no-store' });
@@ -59,24 +118,19 @@ async function refreshServerStatus() {
     const latency = data.latency ? `${data.latency} ms` : '—';
     const motd = data.motd || 'FSGMC.NET 粘液空岛服务器';
 
-    const setDot = (id) => {
+    ['nav-status-dot', 'telemetry-dot'].forEach((id) => {
       const el = document.getElementById(id);
       if (!el) return;
       el.classList.toggle('online', online);
       el.classList.toggle('offline', !online);
-    };
-
-    setDot('nav-status-dot');
-    setDot('telemetry-dot');
+    });
 
     const navText = document.getElementById('nav-status-text');
-    if (navText) navText.textContent = online ? `${playersOnline} / ${playersMax} 在线` : '维护中';
+    if (navText) navText.textContent = online ? `${playersOnline} 在线` : '维护中';
 
     const heroStatus = document.getElementById('hero-live-status');
     if (heroStatus) {
-      heroStatus.textContent = online
-        ? `当前在线 ${playersOnline} / ${playersMax}`
-        : '状态检测中';
+      heroStatus.textContent = online ? `${playersOnline}/${playersMax} 在线` : '检测中';
     }
     const heroVer = document.getElementById('hero-live-version');
     if (heroVer && data.version) heroVer.textContent = version;
@@ -88,7 +142,7 @@ async function refreshServerStatus() {
     const statMotd = document.getElementById('stat-motd');
     const sampleWrap = document.getElementById('stat-players-sample');
 
-    if (statState) statState.textContent = online ? '运行正常' : '维护 / 离线';
+    if (statState) statState.textContent = online ? '在线' : '离线';
     if (statOnline) statOnline.textContent = online ? `${playersOnline} / ${playersMax}` : '—';
     if (statVersion) statVersion.textContent = version;
     if (statLatency) statLatency.textContent = online ? latency : '—';
@@ -96,20 +150,16 @@ async function refreshServerStatus() {
 
     if (sampleWrap) {
       const sample = data.players?.sample || [];
-      if (sample.length > 0) {
-        sampleWrap.innerHTML = sample
-          .map((p) => `<span class="player-tag">${p.name.replace(/[<>&"]/g, '')}</span>`)
-          .join('');
-      } else {
-        sampleWrap.innerHTML = '';
-      }
+      sampleWrap.innerHTML = sample
+        .map((p) => `<span class="player-tag">${p.name.replace(/[<>&"]/g, '')}</span>`)
+        .join('');
     }
   } catch {
     // 静默降级
   }
 }
 
-/* ---------- 启动 3D 后台演化场景 ---------- */
+/* ---------- 启动 3D 场景 ---------- */
 async function init3D() {
   const canvas = document.getElementById('skyblock-canvas');
   if (!canvas) return;
@@ -127,7 +177,7 @@ async function init3D() {
   sceneInstance = new SkyblockScene(canvas, starterData);
 }
 
-/* ---------- 页面交互与底部 3D 预览模式 ---------- */
+/* ---------- 交互绑定 ---------- */
 function bindUI() {
   document.querySelectorAll('[data-copy]').forEach((el) => {
     el.addEventListener('click', () => {
@@ -135,14 +185,13 @@ function bindUI() {
     });
   });
 
-  // 底部预览触发器与退出控制
   const previewSlider = document.getElementById('preview-slider');
   const setPreview = (enabled) => {
     document.body.classList.toggle('preview-mode', enabled);
     if (sceneInstance) {
       sceneInstance.setPreviewMode(enabled);
       if (enabled && previewSlider) {
-        previewSlider.value = String(Math.round(sceneInstance.smoothScroll * 100));
+        previewSlider.value = String(Math.round(sceneInstance.previewProgress * 100));
       }
     }
   };
@@ -158,7 +207,6 @@ function bindUI() {
     }
   });
 
-  // 快速加入轻弹窗
   const modal = document.getElementById('join-modal');
   const openModal = () => modal?.classList.add('open');
   const closeModal = () => modal?.classList.remove('open');
@@ -175,22 +223,10 @@ function bindUI() {
       if (document.body.classList.contains('preview-mode')) setPreview(false);
     }
   });
-
-  // 苹果风滚动渐现动效
-  const io = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('in-view');
-        }
-      }
-    },
-    { threshold: 0.16 }
-  );
-  document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
 }
 
-enhanceSlimefunHeadings();
+enhanceBreathingHeadings();
+setupScrollChoreography();
 bindUI();
 init3D();
 refreshServerStatus();

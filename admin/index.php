@@ -669,7 +669,7 @@ function ae(string $v): string
       renderList('list-statements', STATE.statements || [], (s) => `
         <div class="grid-2">
           <div class="field"><label>眉标</label><input class="input" data-f="eyebrow" value="${esc(s.eyebrow)}"></div>
-          <div class="field"><label>大标题（含“粘液科技”自动呼吸渐变）</label><input class="input" data-f="title" value="${esc(s.title)}"></div>
+          <div class="field"><label>大标题（含“粘液科技 / 粘液空岛”自动呼吸渐变）</label><input class="input" data-f="title" value="${esc(s.title)}"></div>
         </div>
         <div class="field" style="margin-bottom:0;"><label>补充描述</label><input class="input" data-f="desc" value="${esc(s.desc)}"></div>
       `, 'statements');
