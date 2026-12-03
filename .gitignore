@@ -28,7 +28,7 @@ storage/cache/
 
 # 依赖目录（由包管理器安装，不提交到 Git）
 node_modules/
-vendor/
+/vendor/
 
 # 系统与编辑器文件
 .DS_Store
