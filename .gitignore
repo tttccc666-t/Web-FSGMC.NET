@@ -1,0 +1,36 @@
+# 宝塔面板 / 服务器运行环境文件（切勿提交到开源仓库）
+.user.ini
+.well-known/
+.htaccess
+
+# 环境变量与敏感配置（开源安全红线：只提交示例模板 .env.example）
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.secret
+config.local.*
+
+# 日志、备份、临时文件
+*.log
+*.sql
+*.sql.gz
+*.bak
+*.tmp
+*.swp
+*.swo
+logs/
+runtime/
+cache/
+
+# 依赖目录（由包管理器安装，不提交到 Git）
+node_modules/
+vendor/
+
+# 系统与编辑器文件
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
