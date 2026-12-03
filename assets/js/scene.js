@@ -17,7 +17,7 @@ function parseBlockState(raw) {
 }
 
 function easeOutBack(t) {
-  const c1 = 1.35;
+  const c1 = 1.25;
   const c3 = c1 + 1;
   return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 }
@@ -30,24 +30,24 @@ export class SkyblockScene {
   constructor(canvas, starterData, options = {}) {
     this.canvas = canvas;
     this.starterData = starterData;
-    this.onStageChange = options.onStageChange || (() => {});
+    this.onProgressChange = options.onProgressChange || (() => {});
 
     this.targetScroll = 0;
     this.smoothScroll = 0;
-    this.currentStage = 0;
-    this.inspectMode = false;
+    this.previewMode = false;
+    this.previewProgress = 1.0;
 
     this.mouseX = 0;
     this.mouseY = 0;
     this.smoothMouseX = 0;
     this.smoothMouseY = 0;
 
-    // 自由观赏模式球坐标
+    // 预览模式自由轨道视角
     this.orbit = {
-      yaw: 0.72,
-      pitch: 0.38,
-      distance: 22,
-      target: new THREE.Vector3(0, 1.5, -1),
+      yaw: 0.68,
+      pitch: 0.36,
+      distance: 26,
+      target: new THREE.Vector3(0, 1.8, -1.5),
       dragging: false,
       lastX: 0,
       lastY: 0,
@@ -82,42 +82,42 @@ export class SkyblockScene {
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   }
 
   _initScene() {
     this.scene = new THREE.Scene();
+    // 苹果摄影棚级克制深灰黑渐变背景，突出色彩鲜活的空岛本身
     this.bgColors = [
-      new THREE.Color('#09111c'), // 0: 起源暮空
-      new THREE.Color('#0b1622'), // 1: 开荒晨雾
-      new THREE.Color('#08171c'), // 2: 粘液青辉
-      new THREE.Color('#071319'), // 3: 工业深空
-      new THREE.Color('#050d14'), // 4: 穹顶极光
+      new THREE.Color('#070a0f'),
+      new THREE.Color('#090d14'),
+      new THREE.Color('#070f13'),
+      new THREE.Color('#060c11'),
+      new THREE.Color('#05080c'),
     ];
     this.currentBg = this.bgColors[0].clone();
     this.scene.background = this.currentBg;
-    this.scene.fog = new THREE.FogExp2(this.currentBg.getHex(), 0.0115);
+    this.scene.fog = new THREE.FogExp2(this.currentBg.getHex(), 0.0105);
 
     this.camera = new THREE.PerspectiveCamera(
-      window.innerWidth < 900 ? 48 : 39,
+      window.innerWidth < 900 ? 48 : 37,
       window.innerWidth / window.innerHeight,
       0.1,
-      220
+      240
     );
 
-    // 灯光系统：自然日光 + 天空半球漫反射 + 粘液翡翠补光
-    const hemi = new THREE.HemisphereLight('#b7dcff', '#1b2b27', 0.85);
+    const hemi = new THREE.HemisphereLight('#cfe4ff', '#162320', 0.92);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight('#fff3db', 1.85);
-    sun.position.set(22, 34, 18);
+    const sun = new THREE.DirectionalLight('#fff7e8', 1.9);
+    sun.position.set(22, 36, 18);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.near = 4;
-    sun.shadow.camera.far = 90;
-    const d = 24;
+    sun.shadow.camera.far = 96;
+    const d = 25;
     sun.shadow.camera.left = -d;
     sun.shadow.camera.right = d;
     sun.shadow.camera.top = d;
@@ -125,39 +125,40 @@ export class SkyblockScene {
     sun.shadow.bias = -0.0005;
     this.scene.add(sun);
 
-    const rim = new THREE.DirectionalLight('#4ade80', 0.45);
-    rim.position.set(-20, 10, -22);
+    const rim = new THREE.DirectionalLight('#4ade80', 0.42);
+    rim.position.set(-22, 12, -22);
     this.scene.add(rim);
 
-    this.slimeGlowLight = new THREE.PointLight('#34d399', 0.2, 34, 1.4);
-    this.slimeGlowLight.position.set(0, 4, -5);
+    this.slimeGlowLight = new THREE.PointLight('#34d399', 0.2, 36, 1.4);
+    this.slimeGlowLight.position.set(0, 4.5, -5);
     this.scene.add(this.slimeGlowLight);
   }
 
   _initCameraPaths() {
-    // 精心编排的五幕电影级运镜曲线（左留白给 Hero 文案，随滚动环绕俯仰展示空岛演化）
+    // 配合苹果风交替留白的运镜路线：
+    // 0.00 Hero（左文右岛）→ 0.25 留白幕 1（右文左岛）→ 0.52 留白幕 2（左文右岛）→ 0.78 俯瞰工业群 → 1.00 终极圣殿全景
     this.camPosCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(10.5, 5.4, 13.8),   // 0.00 Hero: 3/4 视角展示原始空岛
-      new THREE.Vector3(16.2, 7.8, 7.2),    // 0.25 Stage 1: 东侧刷石机与麦田
-      new THREE.Vector3(-15.5, 8.6, 12.2),  // 0.50 Stage 2: 西侧粘液科技工坊与太阳能
-      new THREE.Vector3(-17.8, 13.8, -19.5),// 0.75 Stage 3: 高空俯瞰能量桥与反应堆卫星岛
-      new THREE.Vector3(18.5, 9.8, 22.8),   // 1.00 Stage 4: 宏伟仰拍圣殿与绿宝石信标光柱
+      new THREE.Vector3(10.8, 5.2, 14.0),
+      new THREE.Vector3(16.8, 7.6, 5.8),
+      new THREE.Vector3(-16.2, 8.8, 12.6),
+      new THREE.Vector3(-18.5, 14.2, -19.8),
+      new THREE.Vector3(19.2, 9.6, 23.2),
     ]);
 
     this.camLookCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-2.4, 1.5, 0.2),    // 0.00 让空岛优雅位于屏幕右侧，不压 Hero 标题
-      new THREE.Vector3(2.4, 1.2, 0.4),     // 0.25 聚焦东翼农耕与刷石区
-      new THREE.Vector3(-4.2, 1.8, -0.5),   // 0.50 聚焦西翼粘液工坊
-      new THREE.Vector3(-0.5, 1.6, -10.5),  // 0.75 聚焦货运桥与核反应堆岛
-      new THREE.Vector3(0.0, 4.2, -1.0),    // 1.00 居中宏景展现整座云端帝国与光柱
+      new THREE.Vector3(-2.6, 1.4, 0.2),
+      new THREE.Vector3(4.2, 1.1, 0.4),
+      new THREE.Vector3(-5.0, 1.8, -0.5),
+      new THREE.Vector3(-0.5, 1.6, -10.5),
+      new THREE.Vector3(0.0, 4.0, -0.8),
     ]);
 
     this.camLookCurveMobile = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.0, 1.2, 0.0),
-      new THREE.Vector3(2.0, 1.0, 0.2),
+      new THREE.Vector3(0.0, 1.0, 0.0),
+      new THREE.Vector3(2.2, 1.0, 0.2),
       new THREE.Vector3(-3.5, 1.5, -0.5),
       new THREE.Vector3(0.0, 1.5, -10.0),
-      new THREE.Vector3(0.0, 3.8, -1.0),
+      new THREE.Vector3(0.0, 3.6, -1.0),
     ]);
   }
 
@@ -186,28 +187,22 @@ export class SkyblockScene {
     this.islandRoot = new THREE.Group();
     this.scene.add(this.islandRoot);
 
-    // 1. 构建初始空岛（来自 PHP 解析的 normalisland1.schem）
     const starterBlocks = [];
     const palette = this.starterData?.palette || [];
     const rawBlocks = this.starterData?.blocks || [];
 
     for (const [x, y, z, pid] of rawBlocks) {
-      const state = palette[pid] || 'minecraft:stone';
-      starterBlocks.push({ x, y, z, state, stage: 0, revealAt: 0 });
+      starterBlocks.push({ x, y, z, state: palette[pid] || 'minecraft:stone', stage: 0, revealAt: 0 });
     }
 
-    // 计算初始岛屿实心邻居表，优化性能
     this.starterGroup = new THREE.Group();
     this.islandRoot.add(this.starterGroup);
 
     for (const b of starterBlocks) {
       const obj = this._createBlockObject(b.state, b.x, b.y, b.z, true);
-      if (obj) {
-        this.starterGroup.add(obj);
-      }
+      if (obj) this.starterGroup.add(obj);
     }
 
-    // 2. 构建四阶段演化建筑方块
     const evolutionBlocks = buildEvolutionBlocks(starterBlocks);
     this.evolGroup = new THREE.Group();
     this.islandRoot.add(this.evolGroup);
@@ -222,36 +217,40 @@ export class SkyblockScene {
         obj,
         baseY: obj.position.y,
         revealAt: b.revealAt,
-        state: 0, // 0 hidden, 1 animating, 2 settled
+        state: 0,
       });
     }
 
-    // 3. 终极阶段绿宝石信标光柱 (位于 0, 3.5, 8)
+    // 终局绿宝石信标光柱
     this.beaconGroup = new THREE.Group();
     this.beaconGroup.position.set(0, 3.5, 8);
-    const innerBeamGeo = new THREE.CylinderGeometry(0.18, 0.24, 42, 12, 1, true);
-    innerBeamGeo.translate(0, 21, 0);
-    const outerBeamGeo = new THREE.CylinderGeometry(0.42, 0.56, 42, 12, 1, true);
-    outerBeamGeo.translate(0, 21, 0);
+    const innerBeamGeo = new THREE.CylinderGeometry(0.18, 0.24, 44, 12, 1, true);
+    innerBeamGeo.translate(0, 22, 0);
+    const outerBeamGeo = new THREE.CylinderGeometry(0.42, 0.56, 44, 12, 1, true);
+    outerBeamGeo.translate(0, 22, 0);
 
-    const innerBeamMat = new THREE.MeshBasicMaterial({
-      color: '#d9f99d',
-      transparent: true,
-      opacity: 0.72,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const outerBeamMat = new THREE.MeshBasicMaterial({
-      color: '#10b981',
-      transparent: true,
-      opacity: 0.32,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    this.beaconInner = new THREE.Mesh(innerBeamGeo, innerBeamMat);
-    this.beaconOuter = new THREE.Mesh(outerBeamGeo, outerBeamMat);
+    this.beaconInner = new THREE.Mesh(
+      innerBeamGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#d9f99d',
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    this.beaconOuter = new THREE.Mesh(
+      outerBeamGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#10b981',
+        transparent: true,
+        opacity: 0.3,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
     this.beaconGroup.add(this.beaconInner, this.beaconOuter);
     this.beaconGroup.visible = false;
     this.islandRoot.add(this.beaconGroup);
@@ -262,14 +261,10 @@ export class SkyblockScene {
     const m = this.materials;
     const g = this.geometries;
 
-    let obj = null;
-
     if (name === 'cobblestone_slab') {
       const mesh = new THREE.Mesh(g.slab, m.cobblestone);
-      const offsetY = props.type === 'top' ? 0.25 : -0.25;
-      mesh.position.set(x, y + offsetY, z);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
+      mesh.position.set(x, y + (props.type === 'top' ? 0.25 : -0.25), z);
+      mesh.castShadow = mesh.receiveShadow = true;
       return mesh;
     }
 
@@ -280,8 +275,7 @@ export class SkyblockScene {
       base.position.y = isTop ? 0.25 : -0.25;
       const step = new THREE.Mesh(g.halfDepth, m.cobblestone);
       step.position.set(0.25, isTop ? -0.25 : 0.25, 0);
-      base.castShadow = step.castShadow = true;
-      base.receiveShadow = step.receiveShadow = true;
+      base.castShadow = step.castShadow = base.receiveShadow = step.receiveShadow = true;
       grp.add(base, step);
       const facingRot = { east: 0, north: Math.PI / 2, west: Math.PI, south: -Math.PI / 2 };
       grp.rotation.y = facingRot[props.facing] ?? 0;
@@ -293,9 +287,11 @@ export class SkyblockScene {
       const grp = new THREE.Group();
       const body = new THREE.Mesh(g.chest, m.chest);
       body.position.y = -0.0625;
-      body.castShadow = true;
-      body.receiveShadow = true;
-      const latch = new THREE.Mesh(g.latch, new THREE.MeshStandardMaterial({ color: '#eab308', metalness: 0.5, roughness: 0.3 }));
+      body.castShadow = body.receiveShadow = true;
+      const latch = new THREE.Mesh(
+        g.latch,
+        new THREE.MeshStandardMaterial({ color: '#eab308', metalness: 0.5, roughness: 0.3 })
+      );
       latch.position.set(0, 0.08, 0.45);
       grp.add(body, latch);
       const rot = { south: 0, east: Math.PI / 2, north: Math.PI, west: -Math.PI / 2 };
@@ -312,8 +308,7 @@ export class SkyblockScene {
       board.position.y = 0.22;
       post.castShadow = board.castShadow = true;
       grp.add(post, board);
-      const r = Number(props.rotation || 0);
-      grp.rotation.y = -(r * Math.PI) / 8;
+      grp.rotation.y = -(Number(props.rotation || 0) * Math.PI) / 8;
       grp.position.set(x, y, z);
       return grp;
     }
@@ -366,17 +361,17 @@ export class SkyblockScene {
     if (name === 'sf_solar') {
       const mesh = new THREE.Mesh(g.solar, m.sf_solar);
       mesh.position.set(x, y - 0.34, z);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
+      mesh.castShadow = mesh.receiveShadow = true;
       return mesh;
     }
 
     if (name === 'sf_cargo') {
       const grp = new THREE.Group();
-      const core = new THREE.Mesh(g.cargoCore, m.sf_cargo);
-      const bx = new THREE.Mesh(g.cargoBarX, m.lantern_iron);
-      const bz = new THREE.Mesh(g.cargoBarZ, m.lantern_iron);
-      grp.add(core, bx, bz);
+      grp.add(
+        new THREE.Mesh(g.cargoCore, m.sf_cargo),
+        new THREE.Mesh(g.cargoBarX, m.lantern_iron),
+        new THREE.Mesh(g.cargoBarZ, m.lantern_iron)
+      );
       grp.position.set(x, y - 0.16, z);
       return grp;
     }
@@ -388,7 +383,7 @@ export class SkyblockScene {
     }
 
     const mat = m[name] || m.stone;
-    obj = new THREE.Mesh(g.cube, mat);
+    const obj = new THREE.Mesh(g.cube, mat);
     obj.position.set(x, y, z);
     const isTransparent = name === 'lime_glass' || name === 'beacon';
     obj.castShadow = !isTransparent;
@@ -397,11 +392,10 @@ export class SkyblockScene {
   }
 
   _buildAtmosphere() {
-    // 1. 远景 Minecraft 像素白云
     const cloudMat = new THREE.MeshBasicMaterial({
-      color: '#d8eeff',
+      color: '#e2eeff',
       transparent: true,
-      opacity: 0.1,
+      opacity: 0.08,
       depthWrite: false,
     });
     const cloudSpecs = [
@@ -410,36 +404,31 @@ export class SkyblockScene {
       [-26, 14, 24, 12, 1.2, 5],
       [34, 15, 20, 15, 1.2, 7],
       [4, 23, -46, 20, 1.6, 8],
-      [-42, 12, -4, 13, 1.2, 6],
     ];
     for (const [cx, cy, cz, w, h, d] of cloudSpecs) {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), cloudMat);
       mesh.position.set(cx, cy, cz);
-      mesh.userData = { speed: 0.18 + Math.random() * 0.14, baseZ: cz };
+      mesh.userData = { speed: 0.16 + Math.random() * 0.12 };
       this.scene.add(mesh);
       this.clouds.push(mesh);
     }
 
-    // 2. 粘液科技翡翠能量微粒（随空岛发展逐渐明亮活跃）
-    const count = 160;
+    const count = 130;
     const positions = new Float32Array(count * 3);
-    const phases = new Float32Array(count);
     for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;
       const radius = 3.5 + Math.random() * 17;
       positions[i * 3] = Math.cos(angle) * radius;
       positions[i * 3 + 1] = -5 + Math.random() * 20;
       positions[i * 3 + 2] = Math.sin(angle) * radius - 3;
-      phases[i] = Math.random() * Math.PI * 2;
     }
     const moteGeo = new THREE.BufferGeometry();
     moteGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    moteGeo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
     this.moteMat = new THREE.PointsMaterial({
       color: '#4ade80',
-      size: 0.19,
+      size: 0.17,
       transparent: true,
-      opacity: 0.38,
+      opacity: 0.3,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -452,18 +441,19 @@ export class SkyblockScene {
       const w = window.innerWidth;
       const h = window.innerHeight;
       this.camera.aspect = w / h;
-      this.camera.fov = w < 900 ? 48 : 39;
+      this.camera.fov = w < 900 ? 48 : 37;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(w, h, false);
     };
 
     this._onScroll = () => {
+      if (this.previewMode) return;
       const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
       this.targetScroll = clamp(window.scrollY / maxScroll, 0, 1);
     };
 
     this._onPointerMove = (e) => {
-      if (this.inspectMode && this.orbit.dragging) {
+      if (this.previewMode && this.orbit.dragging) {
         const dx = e.clientX - this.orbit.lastX;
         const dy = e.clientY - this.orbit.lastY;
         this.orbit.lastX = e.clientX;
@@ -477,7 +467,7 @@ export class SkyblockScene {
     };
 
     this._onPointerDown = (e) => {
-      if (!this.inspectMode) return;
+      if (!this.previewMode || e.target !== this.canvas) return;
       this.orbit.dragging = true;
       this.orbit.lastX = e.clientX;
       this.orbit.lastY = e.clientY;
@@ -488,9 +478,9 @@ export class SkyblockScene {
     };
 
     this._onWheel = (e) => {
-      if (!this.inspectMode) return;
+      if (!this.previewMode) return;
       e.preventDefault();
-      this.orbit.distance = clamp(this.orbit.distance + e.deltaY * 0.015, 9, 44);
+      this.orbit.distance = clamp(this.orbit.distance + e.deltaY * 0.016, 10, 46);
     };
 
     window.addEventListener('resize', this._onResize);
@@ -503,15 +493,21 @@ export class SkyblockScene {
     this._onScroll();
   }
 
-  setInspectMode(enabled) {
-    this.inspectMode = Boolean(enabled);
-    if (this.inspectMode) {
-      // 从当前相机位置无缝衔接自由轨道视角
+  setPreviewMode(enabled) {
+    this.previewMode = Boolean(enabled);
+    if (this.previewMode) {
+      this.previewProgress = this.smoothScroll;
       const offset = this.camera.position.clone().sub(this.orbit.target);
-      this.orbit.distance = clamp(offset.length(), 11, 36);
+      this.orbit.distance = clamp(offset.length(), 12, 36);
       this.orbit.yaw = Math.atan2(offset.x, offset.z);
-      this.orbit.pitch = clamp(Math.asin(offset.y / offset.length()), -0.2, 1.15);
+      this.orbit.pitch = clamp(Math.asin(offset.y / offset.length()), -0.18, 1.15);
+    } else {
+      this._onScroll();
     }
+  }
+
+  setPreviewProgress(p) {
+    this.previewProgress = clamp(Number(p), 0, 1);
   }
 
   _updateEvolution(progress) {
@@ -534,21 +530,18 @@ export class SkyblockScene {
         }
       } else {
         b.obj.visible = true;
-        const eased = easeOutBack(rawT);
-        const s = Math.max(0.001, eased);
-        b.obj.scale.setScalar(s);
+        b.obj.scale.setScalar(Math.max(0.001, easeOutBack(rawT)));
         b.obj.position.y = b.baseY - (1 - rawT) * 1.45;
         b.state = 1;
       }
     }
 
-    // 信标光柱在终局阶段优雅升起
     const beamT = clamp((progress - 0.89) / 0.08, 0, 1);
     if (beamT > 0.01) {
       this.beaconGroup.visible = true;
       this.beaconGroup.scale.set(0.6 + beamT * 0.4, beamT, 0.6 + beamT * 0.4);
       this.beaconInner.material.opacity = 0.72 * beamT;
-      this.beaconOuter.material.opacity = 0.32 * beamT;
+      this.beaconOuter.material.opacity = 0.3 * beamT;
     } else {
       this.beaconGroup.visible = false;
     }
@@ -561,40 +554,33 @@ export class SkyblockScene {
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const elapsed = this.clock.elapsedTime;
 
-    // 帧率无关的顺滑阻尼插值
-    const damp = 1 - Math.exp(-5.2 * dt);
-    this.smoothScroll += (this.targetScroll - this.smoothScroll) * damp;
+    const desiredProgress = this.previewMode ? this.previewProgress : this.targetScroll;
+    this.smoothScroll += (desiredProgress - this.smoothScroll) * (1 - Math.exp(-5.4 * dt));
     this.smoothMouseX += (this.mouseX - this.smoothMouseX) * (1 - Math.exp(-3.5 * dt));
     this.smoothMouseY += (this.mouseY - this.smoothMouseY) * (1 - Math.exp(-3.5 * dt));
 
     const p = this.smoothScroll;
-
-    // 1. 更新空岛演化进度
     this._updateEvolution(p);
+    this.onProgressChange(p);
 
-    // 2. 轻微悬浮呼吸律动（让空岛拥有“漂浮云端”的生命感）
-    this.islandRoot.position.y = Math.sin(elapsed * 0.85) * 0.22;
+    this.islandRoot.position.y = Math.sin(elapsed * 0.82) * 0.2;
 
-    // 3. 动态天空色调与氛围雾过渡
     const scaled = p * (this.bgColors.length - 1);
     const idxA = Math.floor(scaled);
     const idxB = Math.min(this.bgColors.length - 1, idxA + 1);
-    const frac = scaled - idxA;
-    this.currentBg.lerpColors(this.bgColors[idxA], this.bgColors[idxB], frac);
+    this.currentBg.lerpColors(this.bgColors[idxA], this.bgColors[idxB], scaled - idxA);
     this.scene.background = this.currentBg;
     this.scene.fog.color.copy(this.currentBg);
 
-    // 4. 粘液翡翠环境光 & 火把微弱摇曳
-    this.slimeGlowLight.intensity = 0.25 + p * 1.45 + Math.sin(elapsed * 2.2) * 0.14;
+    this.slimeGlowLight.intensity = 0.25 + p * 1.4 + Math.sin(elapsed * 2.1) * 0.12;
     if (this.torchLight) {
-      this.torchLight.intensity = 2.2 + Math.sin(elapsed * 11) * 0.18 + Math.cos(elapsed * 7.3) * 0.12;
+      this.torchLight.intensity = 2.2 + Math.sin(elapsed * 11) * 0.16 + Math.cos(elapsed * 7.3) * 0.1;
     }
     if (this.beaconGroup.visible) {
       this.beaconOuter.rotation.y = elapsed * 0.55;
       this.beaconInner.rotation.y = -elapsed * 0.85;
     }
 
-    // 5. 白云缓慢漂浮 + 粘液能量微粒上升
     for (const c of this.clouds) {
       c.position.x += c.userData.speed * dt;
       if (c.position.x > 52) c.position.x = -52;
@@ -603,16 +589,15 @@ export class SkyblockScene {
       const posAttr = this.motes.geometry.attributes.position;
       const arr = posAttr.array;
       for (let i = 1; i < arr.length; i += 3) {
-        arr[i] += (0.28 + p * 0.45) * dt;
+        arr[i] += (0.26 + p * 0.42) * dt;
         if (arr[i] > 16) arr[i] = -5;
       }
       posAttr.needsUpdate = true;
-      this.motes.rotation.y = elapsed * 0.035;
-      this.moteMat.opacity = 0.24 + p * 0.52;
+      this.motes.rotation.y = elapsed * 0.03;
+      this.moteMat.opacity = 0.2 + p * 0.45;
     }
 
-    // 6. 相机运镜或自由轨道模式
-    if (this.inspectMode) {
+    if (this.previewMode) {
       const r = this.orbit.distance;
       const cp = Math.cos(this.orbit.pitch);
       const desiredPos = new THREE.Vector3(
@@ -626,23 +611,12 @@ export class SkyblockScene {
       const isMobile = window.innerWidth < 900;
       const desiredPos = this.camPosCurve.getPoint(p);
       const desiredLook = (isMobile ? this.camLookCurveMobile : this.camLookCurve).getPoint(p);
-
-      // 细腻鼠标视差（克制不晕眩）
       if (!isMobile) {
-        desiredPos.x += this.smoothMouseX * 0.95;
-        desiredPos.y -= this.smoothMouseY * 0.55;
+        desiredPos.x += this.smoothMouseX * 0.85;
+        desiredPos.y -= this.smoothMouseY * 0.48;
       }
-      this.camera.position.lerp(desiredPos, 1 - Math.exp(-7 * dt));
+      this.camera.position.lerp(desiredPos, 1 - Math.exp(-6.8 * dt));
       this.camera.lookAt(desiredLook);
-    }
-
-    // 7. 阶段变更通知给 UI
-    const stageIdx = p < 0.16 ? 0 : p < 0.38 ? 1 : p < 0.61 ? 2 : p < 0.83 ? 3 : 4;
-    if (stageIdx !== this.currentStage) {
-      this.currentStage = stageIdx;
-      this.onStageChange(stageIdx, p);
-    } else {
-      this.onStageChange(stageIdx, p, true);
     }
 
     this.renderer.render(this.scene, this.camera);
