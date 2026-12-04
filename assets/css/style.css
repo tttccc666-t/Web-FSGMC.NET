@@ -801,6 +801,207 @@ body.preview-mode .footer {
   transition: background 0.15s ease;
 }
 
+.thread-row.has-cover {
+  grid-template-columns: 38px 1fr 72px auto;
+}
+
+.thread-thumb {
+  width: 72px;
+  height: 46px;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+}
+
+/* ---------- Standalone Rich Text Composer & Article Typography ---------- */
+
+.composer-shell {
+  background: var(--bg-elevated);
+  border: 1px solid var(--line);
+}
+
+.composer-top {
+  padding: 24px 28px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.composer-title-input {
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-size: clamp(1.35rem, 2.4vw, 1.85rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  outline: none;
+  padding: 4px 0;
+}
+
+.composer-title-input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.rich-toolbar {
+  position: sticky;
+  top: 48px;
+  z-index: 15;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 20px;
+  background: rgba(14, 16, 20, 0.95);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--line);
+}
+
+.rt-btn {
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.rt-btn:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.rt-btn-accent {
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.3);
+  margin-left: auto;
+}
+
+.rt-btn-accent:hover {
+  background: rgba(52, 211, 153, 0.12);
+  color: #a7f3d0;
+}
+
+.rt-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--line);
+  margin: 0 4px;
+}
+
+.rich-editor {
+  min-height: 420px;
+  padding: 28px;
+  outline: none;
+  font-size: 0.98rem;
+  line-height: 1.8;
+  color: var(--text);
+}
+
+.rich-editor:empty::before {
+  content: attr(data-placeholder);
+  color: var(--text-tertiary);
+}
+
+.rich-editor.drag-over {
+  background: rgba(52, 211, 153, 0.05);
+  outline: 1px dashed var(--accent);
+}
+
+.composer-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 28px;
+  border-top: 1px solid var(--line);
+  background: rgba(7, 8, 10, 0.5);
+}
+
+/* Rich HTML Post Display & Editor Shared Elements */
+.rich-editor h2, .rich-article h2 {
+  margin: 1.4em 0 0.5em;
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+.rich-editor h3, .rich-article h3 {
+  margin: 1.2em 0 0.45em;
+  font-size: 1.18rem;
+  font-weight: 600;
+}
+.rich-editor p, .rich-article p {
+  margin: 0 0 1em;
+}
+.rich-editor blockquote, .rich-article blockquote {
+  margin: 1.2em 0;
+  padding: 10px 18px;
+  border-left: 3px solid var(--accent);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-secondary);
+}
+.rich-editor pre, .rich-article pre {
+  margin: 1.2em 0;
+  padding: 16px 18px;
+  background: #090b0f;
+  border: 1px solid var(--line);
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  line-height: 1.6;
+}
+.rich-editor code, .rich-article code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  padding: 2px 5px;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 3px;
+}
+.rich-editor pre code, .rich-article pre code {
+  padding: 0;
+  background: transparent;
+}
+.rich-editor figure, .rich-article figure {
+  margin: 1.4em 0;
+}
+.rich-editor img, .rich-article img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  cursor: zoom-in;
+}
+.rich-article a {
+  color: #6ee7b7;
+  text-decoration: underline;
+}
+.rich-editor hr, .rich-article hr {
+  border: none;
+  border-top: 1px solid var(--line);
+  margin: 1.8em 0;
+}
+
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(4, 5, 8, 0.92);
+  display: grid;
+  place-items: center;
+  padding: 28px;
+  cursor: zoom-out;
+}
+.lightbox[hidden] {
+  display: none;
+}
+.lightbox img {
+  max-width: 94vw;
+  max-height: 90vh;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
 .thread-row:hover {
   background: rgba(255, 255, 255, 0.02);
 }

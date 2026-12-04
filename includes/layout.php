@@ -6,6 +6,8 @@ require_once __DIR__ . '/../src/PlayerAuth.php';
 
 PlayerAuth::bootSession();
 
+const FSGMC_ASSET_VER = '20261204v6';
+
 function e(string $text): string
 {
     return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -28,7 +30,7 @@ function formatTimeAgo(int $ts): string
 }
 
 /**
- * 渲染全站统一头部与导航栏
+ * 渲染全站统一头部与导航栏（开发文档已移至页脚，导航栏保持纯净）
  *
  * @param array<string, mixed> $config
  */
@@ -38,7 +40,6 @@ function renderSiteHeader(array $config, string $activePage = 'home', ?string $p
     $server = $config['server'];
     $player = PlayerAuth::currentPlayer();
     $title = $pageTitle !== null ? ($pageTitle . ' — ' . $site['name']) : (string) $site['title'];
-    $assetVer = '20261204v4';
 
     $faviconSvg = rawurlencode(
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
@@ -58,7 +59,8 @@ function renderSiteHeader(array $config, string $activePage = 'home', ?string $p
   <meta name="description" content="<?= e((string) $site['description']) ?>">
   <meta name="theme-color" content="#07080a">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<?= $faviconSvg ?>">
-  <link rel="stylesheet" href="/assets/css/style.css?v=<?= $assetVer ?>">
+  <link rel="stylesheet" href="/assets/css/style.css?v=<?= FSGMC_ASSET_VER ?>">
+  <script>window.__ASSET_VER__ = <?= json_encode(FSGMC_ASSET_VER) ?>;</script>
 </head>
 <body class="page-<?= e($activePage) ?>">
   <header class="nav">
@@ -75,9 +77,9 @@ function renderSiteHeader(array $config, string $activePage = 'home', ?string $p
       <nav class="nav-links" aria-label="全站导航">
         <a href="/" class="<?= $activePage === 'home' ? 'active' : '' ?>">首页</a>
         <a href="/community.php" class="<?= $activePage === 'community' ? 'active' : '' ?>">玩家社区</a>
+        <a href="/leaderboard.php" class="<?= $activePage === 'leaderboard' ? 'active' : '' ?>">空岛排行</a>
         <a href="/status.php" class="<?= $activePage === 'status' ? 'active' : '' ?>">运行监控</a>
         <a href="/banlist.php" class="<?= $activePage === 'banlist' ? 'active' : '' ?>">封禁公示</a>
-        <a href="/docs.php" class="<?= $activePage === 'docs' ? 'active' : '' ?>">插件接口</a>
       </nav>
 
       <div class="nav-right">
@@ -110,14 +112,13 @@ function renderSiteHeader(array $config, string $activePage = 'home', ?string $p
 }
 
 /**
- * 渲染全站统一页脚
+ * 渲染全站统一页脚（开发文档入口置于底部）
  *
  * @param array<string, mixed> $config
  */
 function renderSiteFooter(array $config, bool $with3DPreview = false): void
 {
     $site = $config['site'];
-    $assetVer = '20261204v4';
     ?>
   <footer class="footer">
     <div class="container">
@@ -141,9 +142,10 @@ function renderSiteFooter(array $config, bool $with3DPreview = false): void
         </div>
         <div class="footer-links">
           <a href="/community.php">玩家社区</a>
+          <a href="/leaderboard.php">空岛排行</a>
           <a href="/status.php">监控数据</a>
           <a href="/banlist.php">封禁公示</a>
-          <a href="/docs.php">插件文档</a>
+          <a href="/docs.php">插件开发文档</a>
           <a href="<?= e((string) $site['repo_url']) ?>" target="_blank" rel="noopener noreferrer">GitHub</a>
           <a href="/admin/">管理后台</a>
         </div>
@@ -152,7 +154,7 @@ function renderSiteFooter(array $config, bool $with3DPreview = false): void
   </footer>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="/assets/js/app.js?v=<?= $assetVer ?>"></script>
+  <script type="module" src="/assets/js/app.js?v=<?= FSGMC_ASSET_VER ?>"></script>
 </body>
 </html>
 <?php

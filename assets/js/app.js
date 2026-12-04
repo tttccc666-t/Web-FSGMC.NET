@@ -1,7 +1,7 @@
 let sceneInstance = null;
 let toastTimer = null;
 
-function showToast(msg) {
+export function showToast(msg) {
   const el = document.getElementById('toast');
   if (!el) return;
   el.textContent = msg;
@@ -43,13 +43,14 @@ function enhanceBreathingHeadings() {
   });
 }
 
-/* ---------- 首页 Sticky 剧场：随滚动切换文字 + 驱动 3D 空岛生长 ---------- */
+/* ---------- 首页 Sticky 穿梭运镜剧场（带强制版本号防旧模块缓存） ---------- */
 async function initHomepageTheater() {
   const theater = document.getElementById('hero-theater');
   const canvas = document.getElementById('skyblock-canvas');
   if (!theater || !canvas) return;
 
-  const { SkyblockScene } = await import('./scene.js');
+  const ver = window.__ASSET_VER__ || '20261204v6';
+  const { SkyblockScene } = await import(`./scene.js?v=${encodeURIComponent(ver)}`);
 
   let starterData = window.__FSGMC_ISLAND__ || null;
   if (!starterData) {
@@ -73,13 +74,11 @@ async function initHomepageTheater() {
       const segEnd = (i + 1) / n;
       const local = (p - segStart) / (segEnd - segStart);
 
-      // 更新底部细线进度指示器
       if (ticks[i]) {
         const fill = local <= 0 ? 0 : local >= 1 ? 100 : local * 100;
         ticks[i].style.width = `${fill.toFixed(1)}%`;
       }
 
-      // 计算平滑淡入、驻留、淡出曲线
       let alpha = 0;
       let y = 0;
 
@@ -139,7 +138,6 @@ async function initHomepageTheater() {
   window.addEventListener('resize', onScroll);
   onScroll();
 
-  // 底部 3D 全景预览开关
   const slider = document.getElementById('preview-slider');
   const setPreview = (enabled) => {
     document.body.classList.toggle('preview-mode', enabled);
@@ -165,7 +163,6 @@ async function initHomepageTheater() {
   });
 }
 
-/* ---------- 全站顶栏与首页脉搏条实时遥测刷新 ---------- */
 async function refreshGlobalTelemetry() {
   try {
     const res = await fetch('/api/telemetry.php', { cache: 'no-store' });

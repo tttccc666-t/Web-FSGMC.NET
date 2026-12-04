@@ -4,8 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/ContentStore.php';
 
 /**
- * SQLite 数据库连接、自动迁移与服务端插件 API 密钥管理
- * 数据库存放于 storage/data/fsgmc.sqlite（已在 .gitignore 忽略，且由 Nginx/Apache 规则禁止外部下载）
+ * SQLite 数据库连接、无损平滑迁移与服务端插件 API 密钥管理
  */
 final class Database
 {
@@ -44,6 +43,17 @@ final class Database
         return $pdo;
     }
 
+    private static function ensureColumn(PDO $pdo, string $table, string $column, string $definition): void
+    {
+        $cols = $pdo->query("PRAGMA table_info({$table})")->fetchAll();
+        foreach ($cols as $col) {
+            if (($col['name'] ?? '') === $column) {
+                return;
+            }
+        }
+        $pdo->exec("ALTER TABLE {$table} ADD COLUMN {$column} {$definition}");
+    }
+
     private static function migrate(PDO $pdo, bool $seed): void
     {
         $pdo->exec(<<<'SQL'
@@ -55,12 +65,20 @@ CREATE TABLE IF NOT EXISTS players (
     bio              TEXT DEFAULT '',
     island_level     INTEGER DEFAULT 0,
     playtime_minutes INTEGER DEFAULT 0,
+    sf_researches    INTEGER DEFAULT 0,
+    sf_total         INTEGER DEFAULT 0,
+    balance          REAL DEFAULT 0.0,
+    points           INTEGER DEFAULT 0,
+    prefix           TEXT DEFAULT '',
+    web_bound        INTEGER DEFAULT 0,
+    bound_rewarded   INTEGER DEFAULT 0,
     role             TEXT NOT NULL DEFAULT 'player',
     first_seen_at    INTEGER NOT NULL,
     last_seen_at     INTEGER NOT NULL,
     created_at       INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_players_username ON players(username COLLATE NOCASE);
+CREATE INDEX IF NOT EXISTS idx_players_level ON players(island_level DESC);
 
 CREATE TABLE IF NOT EXISTS auth_tokens (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -108,18 +126,20 @@ CREATE TABLE IF NOT EXISTS daily_activity (
 );
 
 CREATE TABLE IF NOT EXISTS forum_posts (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    category      TEXT NOT NULL DEFAULT 'guide',
-    title         TEXT NOT NULL,
-    content       TEXT NOT NULL,
-    author_uuid   TEXT NOT NULL,
-    author_name   TEXT NOT NULL,
-    author_role   TEXT NOT NULL DEFAULT 'player',
-    is_pinned     INTEGER NOT NULL DEFAULT 0,
-    views         INTEGER NOT NULL DEFAULT 0,
-    reply_count   INTEGER NOT NULL DEFAULT 0,
-    last_reply_at INTEGER NOT NULL,
-    created_at    INTEGER NOT NULL
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    category       TEXT NOT NULL DEFAULT 'guide',
+    title          TEXT NOT NULL,
+    content        TEXT NOT NULL,
+    content_format TEXT NOT NULL DEFAULT 'text',
+    cover_image    TEXT DEFAULT '',
+    author_uuid    TEXT NOT NULL,
+    author_name    TEXT NOT NULL,
+    author_role    TEXT NOT NULL DEFAULT 'player',
+    is_pinned      INTEGER NOT NULL DEFAULT 0,
+    views          INTEGER NOT NULL DEFAULT 0,
+    reply_count    INTEGER NOT NULL DEFAULT 0,
+    last_reply_at  INTEGER NOT NULL,
+    created_at     INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_posts_sort ON forum_posts(is_pinned DESC, last_reply_at DESC);
 CREATE INDEX IF NOT EXISTS idx_posts_cat ON forum_posts(category);
@@ -137,6 +157,7 @@ CREATE INDEX IF NOT EXISTS idx_replies_post ON forum_replies(post_id, created_at
 
 CREATE TABLE IF NOT EXISTS bans (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    punish_type  TEXT NOT NULL DEFAULT 'ban',
     target_uuid  TEXT DEFAULT '',
     target_name  TEXT NOT NULL,
     reason       TEXT NOT NULL,
@@ -149,50 +170,86 @@ CREATE TABLE IF NOT EXISTS bans (
 );
 CREATE INDEX IF NOT EXISTS idx_bans_active ON bans(active, banned_at DESC);
 CREATE INDEX IF NOT EXISTS idx_bans_name ON bans(target_name COLLATE NOCASE);
+
+CREATE TABLE IF NOT EXISTS islands (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    island_id    TEXT NOT NULL UNIQUE,
+    island_name  TEXT NOT NULL,
+    owner_uuid   TEXT NOT NULL,
+    owner_name   TEXT NOT NULL,
+    members_json TEXT NOT NULL DEFAULT '[]',
+    island_level INTEGER NOT NULL DEFAULT 0,
+    sf_machines  INTEGER NOT NULL DEFAULT 0,
+    warp_enabled INTEGER NOT NULL DEFAULT 0,
+    biome        TEXT DEFAULT 'PLAINS',
+    description  TEXT DEFAULT '',
+    updated_at   INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_islands_level ON islands(island_level DESC);
+
+CREATE TABLE IF NOT EXISTS server_events (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_type  TEXT NOT NULL DEFAULT 'milestone',
+    player_uuid TEXT DEFAULT '',
+    player_name TEXT DEFAULT '',
+    message     TEXT NOT NULL,
+    extra_json  TEXT NOT NULL DEFAULT '{}',
+    created_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_events_time ON server_events(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS plugin_tasks (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    target_uuid    TEXT DEFAULT '',
+    target_name    TEXT DEFAULT '',
+    task_type      TEXT NOT NULL DEFAULT 'command',
+    command_str    TEXT NOT NULL,
+    payload_json   TEXT NOT NULL DEFAULT '{}',
+    require_online INTEGER NOT NULL DEFAULT 1,
+    status         TEXT NOT NULL DEFAULT 'pending',
+    result_msg     TEXT DEFAULT '',
+    created_at     INTEGER NOT NULL,
+    executed_at    INTEGER DEFAULT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_tasks_status ON plugin_tasks(status, created_at ASC);
 SQL);
+
+        // 对旧库执行幂等列升级
+        self::ensureColumn($pdo, 'players', 'sf_researches', 'INTEGER DEFAULT 0');
+        self::ensureColumn($pdo, 'players', 'sf_total', 'INTEGER DEFAULT 0');
+        self::ensureColumn($pdo, 'players', 'balance', 'REAL DEFAULT 0.0');
+        self::ensureColumn($pdo, 'players', 'points', 'INTEGER DEFAULT 0');
+        self::ensureColumn($pdo, 'players', 'prefix', "TEXT DEFAULT ''");
+        self::ensureColumn($pdo, 'players', 'web_bound', 'INTEGER DEFAULT 0');
+        self::ensureColumn($pdo, 'players', 'bound_rewarded', 'INTEGER DEFAULT 0');
+        self::ensureColumn($pdo, 'forum_posts', 'content_format', "TEXT NOT NULL DEFAULT 'text'");
+        self::ensureColumn($pdo, 'forum_posts', 'cover_image', "TEXT DEFAULT ''");
+        self::ensureColumn($pdo, 'bans', 'punish_type', "TEXT NOT NULL DEFAULT 'ban'");
 
         if ($seed) {
             $count = (int) $pdo->query('SELECT COUNT(*) FROM forum_posts')->fetchColumn();
             if ($count === 0) {
                 $now = time();
                 $stmt = $pdo->prepare(
-                    'INSERT INTO forum_posts (category, title, content, author_uuid, author_name, author_role, is_pinned, views, reply_count, last_reply_at, created_at)
-                     VALUES (:cat, :title, :content, :uuid, :name, :role, :pin, :views, 0, :ts, :ts)'
+                    "INSERT INTO forum_posts (category, title, content, content_format, author_uuid, author_name, author_role, is_pinned, views, reply_count, last_reply_at, created_at)
+                     VALUES (:cat, :title, :content, 'text', :uuid, :name, :role, :pin, :views, 0, :ts, :ts)"
                 );
-                $seeds = [
-                    [
-                        'cat'   => 'notice',
-                        'title' => '欢迎来到 FSGMC.NET 官方社区 — 游戏内绑定账号即可发帖交流',
-                        'content' => "欢迎各位岛主来到 FSGMC.NET 全新内置社区！\n\n无需繁琐注册流程，只需点击右上角「玩家登录」，在游戏内输入网页显示的 `/web login 验证码`（或在服内直接输入 `/web`），即可一键绑定你的 Minecraft 角色。\n\n你可以在此分享粘液科技自动化产线布局、展示空岛建筑、向老玩家提问或提交优化建议。",
-                        'uuid'  => '932fb9ee-7736-3313-8ca8-17267d09bead',
-                        'name'  => 'Fsun_God',
-                        'role'  => 'admin',
-                        'pin'   => 1,
-                        'views' => 42,
-                        'ts'    => $now - 3600,
-                    ],
-                    [
-                        'cat'   => 'guide',
-                        'title' => '新手粘液空岛起步路线：从第一座刷石机到自动化筛矿',
-                        'content' => "刚上岛不知道从哪下手？推荐按以下三步稳扎稳打：\n\n1. 利用初始木箱里的冰与岩浆搭好经典四格圆石刷石机，千万注意岩浆周围木板防火；\n2. 输入 `/sf guide` 领取粘液科技指南，优先解锁【增强型工作台】、【磨石】与【洗矿机】，将圆石转化为筛矿资源；\n3. 尽早做出基础发电机与货运管理器，把筛矿—洗矿—冶炼串成第一条全自动产线，解放双手后再向网络存储（Networks）迈进！",
-                        'uuid'  => '932fb9ee-7736-3313-8ca8-17267d09bead',
-                        'name'  => 'Fsun_God',
-                        'role'  => 'admin',
-                        'pin'   => 0,
-                        'views' => 28,
-                        'ts'    => $now - 7200,
-                    ],
-                ];
-                foreach ($seeds as $s) {
-                    $stmt->execute($s);
-                }
+                $stmt->execute([
+                    ':cat'     => 'notice',
+                    ':title'   => '欢迎来到 FSGMC.NET 官方社区 — 支持富文本与截图粘贴发帖',
+                    ':content' => "欢迎各位岛主来到 FSGMC.NET 内置社区！\n\n点击右上角「玩家登录」并在服内输入 `/web login 验证码` 即可一键绑定角色。发帖页现已支持富文本排版与直接 Ctrl+V 粘贴 Minecraft F2 游戏截图。",
+                    ':uuid'    => '932fb9ee-7736-3313-8ca8-17267d09bead',
+                    ':name'    => 'Fsun_God',
+                    ':role'    => 'admin',
+                    ':pin'     => 1,
+                    ':views'   => 36,
+                    ':ts'      => $now - 3600,
+                ]);
             }
         }
     }
 
     /**
-     * 获取或自动初始化服务端插件通讯密钥
-     *
      * @return array{api_key: string, hmac_secret: string, created_at: int}
      */
     public static function getPluginCredentials(): array
@@ -207,8 +264,6 @@ SQL);
     }
 
     /**
-     * 重新生成服务端插件通讯密钥
-     *
      * @return array{api_key: string, hmac_secret: string, created_at: int}
      */
     public static function rotatePluginCredentials(): array
@@ -222,11 +277,7 @@ SQL);
         return $creds;
     }
 
-    /**
-     * 验证来自 Minecraft 服务端插件的 HTTP 请求
-     * 支持 Authorization: Bearer <api_key>（及可选 X-FSGMC-Signature HMAC 签名增强）
-     */
-    public static function verifyPluginRequest(string $rawBody): bool
+    public static function verifyPluginRequest(string $rawBody = ''): bool
     {
         $creds = self::getPluginCredentials();
         $headers = function_exists('getallheaders') ? array_change_key_case(getallheaders() ?: [], CASE_LOWER) : [];
@@ -244,10 +295,9 @@ SQL);
             return false;
         }
 
-        // 若插件额外携带了 HMAC 签名头，则同时校验签名与 5 分钟防重放时间戳
-        $sigHeader = (string) ($_SERVER['HTTP_X_FSGMC_SIGNATURE'] ?? '');
+        $sigHeader = (string) ($_SERVER['HTTP_X_FSGMC_SIGNATURE'] ?? ($headers['x-fsgmc-signature'] ?? ''));
         if ($sigHeader !== '') {
-            $ts = (int) ($_SERVER['HTTP_X_FSGMC_TIMESTAMP'] ?? 0);
+            $ts = (int) ($_SERVER['HTTP_X_FSGMC_TIMESTAMP'] ?? ($headers['x-fsgmc-timestamp'] ?? 0));
             if (abs(time() - $ts) > 300) {
                 return false;
             }

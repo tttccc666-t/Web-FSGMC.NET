@@ -232,6 +232,17 @@ function ae(string $v): string
             <button class="btn btn-danger" type="button" id="btn-rotate-key">重置生成新密钥</button>
           </div>
         </div>
+        <div class="card-block">
+          <h3>向游戏服务端远程下发指令 / 发奖任务</h3>
+          <div class="grid-2">
+            <div class="field"><label>目标玩家名（选填，填了可勾选仅在线时执行）</label><input class="input" id="task-player" placeholder="例如 Fsun_God"></div>
+            <div class="field"><label>控制台指令（无需写开头斜杠 /）</label><input class="input" id="task-cmd" placeholder="例如 sf give Fsun_God REINFORCED_ALLOY_INGOT 8"></div>
+          </div>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.82rem;color:var(--muted);margin-bottom:14px;">
+            <input type="checkbox" id="task-online" checked> 仅当目标玩家在线时才执行
+          </label>
+          <div><button class="btn btn-accent" type="button" id="btn-dispatch-task">加入派发队列</button></div>
+        </div>
       </section>
 
       <!-- 3. 封禁公示管理 -->
@@ -669,6 +680,19 @@ function ae(string $v): string
         const r = await apiPost({ action: 'rotate_plugin_key' });
         document.getElementById('plugin-api-key').value = r.plugin.api_key;
         document.getElementById('plugin-hmac').value = r.plugin.hmac_secret;
+        showToast(r.message);
+      } catch (e) { showToast(e.message, true); }
+    };
+
+    document.getElementById('btn-dispatch-task').onclick = async () => {
+      try {
+        const r = await apiPost({
+          action: 'dispatch_task',
+          target_name: document.getElementById('task-player').value,
+          command: document.getElementById('task-cmd').value,
+          require_online: document.getElementById('task-online').checked,
+        });
+        document.getElementById('task-cmd').value = '';
         showToast(r.message);
       } catch (e) { showToast(e.message, true); }
     };

@@ -15,7 +15,6 @@ $postId = isset($_GET['id']) ? (int) $_GET['id'] : 0;
 $cat = isset($_GET['cat']) ? trim((string) $_GET['cat']) : '';
 $page = max(1, (int) ($_GET['page'] ?? 1));
 
-// 处理发帖、回帖、管理操作
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string) ($_POST['action'] ?? '');
     $token = (string) ($_POST['csrf'] ?? '');
@@ -24,26 +23,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = '安全校验失败，请刷新页面重试。';
     } else {
         try {
-            if ($action === 'new_post') {
-                if (!$player && !$isAdmin) {
-                    throw new RuntimeException('请先在游戏内绑定登录账号后再发帖。');
-                }
-                $author = $player ?: [
-                    'uuid'     => '932fb9ee-7736-3313-8ca8-17267d09bead',
-                    'username' => AdminAuth::currentUser() ?: 'Admin',
-                    'role'     => 'admin',
-                ];
-                $newId = CommunityStore::createPost(
-                    (string) ($_POST['category'] ?? 'qa'),
-                    (string) ($_POST['title'] ?? ''),
-                    (string) ($_POST['content'] ?? ''),
-                    $author,
-                    $isAdmin
-                );
-                header('Location: /community.php?id=' . $newId);
-                exit;
-            }
-
             if ($action === 'new_reply' && $postId > 0) {
                 if (!$player && !$isAdmin) {
                     throw new RuntimeException('请先登录账号后再参与回复。');
@@ -83,8 +62,9 @@ renderSiteHeader($config, 'community', $detail ? (string) $detail['post']['title
   <div class="container">
     <?php if ($detail): ?>
       <?php $p = $detail['post']; ?>
-      <div style="margin-bottom:24px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;">
         <a class="link-more" href="/community.php">← 返回帖子列表</a>
+        <a class="btn btn-sm" href="/post-create.php">+ 发布新帖</a>
       </div>
 
       <article class="panel">
@@ -95,7 +75,7 @@ renderSiteHeader($config, 'community', $detail ? (string) $detail['post']['title
               <span class="badge"><?= e(CommunityStore::CATEGORIES[$p['category']] ?? '讨论') ?></span>
               <?php if ($p['author_role'] === 'admin'): ?><span class="badge badge-admin">OFFICIAL</span><?php endif; ?>
             </div>
-            <h1 style="margin:0;font-size:clamp(1.5rem,2.8vw,2.1rem);letter-spacing:-0.02em;"><?= e((string) $p['title']) ?></h1>
+            <h1 style="margin:0;font-size:clamp(1.5rem,2.8vw,2.15rem);letter-spacing:-0.02em;"><?= e((string) $p['title']) ?></h1>
           </div>
 
           <?php if ($isAdmin): ?>
@@ -114,17 +94,39 @@ renderSiteHeader($config, 'community', $detail ? (string) $detail['post']['title
           <?php endif; ?>
         </div>
 
-        <div style="display:flex;align-items:center;gap:12px;padding-bottom:20px;margin-bottom:22px;border-bottom:1px solid var(--line);font-size:0.82rem;color:var(--text-secondary);">
+        <div style="display:flex;align-items:center;gap:12px;padding-bottom:20px;margin-bottom:24px;border-bottom:1px solid var(--line);font-size:0.82rem;color:var(--text-secondary);">
           <img class="mc-avatar" src="<?= e(PlayerAuth::avatarUrl((string) $p['author_name'], 48)) ?>" alt="" style="width:28px;height:28px;">
           <strong style="color:var(--text);"><?= e((string) $p['author_name']) ?></strong>
           <span>发布于 <?= e(date('Y-m-d H:i', (int) $p['created_at'])) ?></span>
           <span>· <?= (int) $p['views'] ?> 阅读</span>
         </div>
 
-        <div style="white-space:pre-wrap;font-size:0.96rem;line-height:1.78;color:var(--text);">
+        <?php if (($p['content_format'] ?? 'text') === 'html'): ?>
+          <div class="rich-article" id="post-article">
+            <?= (string) $p['content'] ?>
+          </div>
+        <?php else: ?>
+          <div style="white-space:pre-wrap;font-size:0.96rem;line-height:1.78;color:var(--text);">
 <?= e((string) $p['content']) ?>
-        </div>
+          </div>
+        <?php endif; ?>
       </article>
+
+      <!-- 图片点击放大灯箱 -->
+      <div class="lightbox" id="img-lightbox" hidden>
+        <img id="lightbox-img" src="" alt="">
+      </div>
+      <script>
+        const lb = document.getElementById('img-lightbox');
+        const lbImg = document.getElementById('lightbox-img');
+        document.querySelectorAll('#post-article img').forEach((img) => {
+          img.addEventListener('click', () => {
+            lbImg.src = img.src;
+            lb.hidden = false;
+          });
+        });
+        lb?.addEventListener('click', () => { lb.hidden = true; });
+      </script>
 
       <!-- 回复列表 -->
       <section id="replies" style="margin-top:36px;">
@@ -178,48 +180,12 @@ renderSiteHeader($config, 'community', $detail ? (string) $detail['post']['title
       <div class="page-hero">
         <div>
           <h1>玩家社区</h1>
-          <p>粘液科技产线分享、空岛建筑展示与日常互助问答。使用游戏内角色一键绑定即可发帖。</p>
+          <p>粘液科技产线分享、空岛建筑图文展示与日常互助问答。</p>
         </div>
-        <?php if ($player || $isAdmin): ?>
-          <button class="btn btn-solid" type="button" onclick="document.getElementById('composer').hidden = !document.getElementById('composer').hidden;">
-            + 发布新帖
-          </button>
-        <?php else: ?>
-          <a class="btn btn-solid" href="/account.php">游戏内登录发帖</a>
-        <?php endif; ?>
+        <a class="btn btn-solid" href="/post-create.php<?= $cat !== '' ? ('?cat=' . urlencode($cat)) : '' ?>">
+          + 发布新帖
+        </a>
       </div>
-
-      <?php if ($error !== ''): ?>
-        <div class="panel" style="border-color:var(--danger);color:#fecaca;padding:12px 16px;"><?= e($error) ?></div>
-      <?php endif; ?>
-
-      <?php if ($player || $isAdmin): ?>
-        <form class="panel" id="composer" method="post" hidden>
-          <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
-          <input type="hidden" name="action" value="new_post">
-          <h3 style="margin:0 0 18px;font-size:1.1rem;">发布新主题</h3>
-          <div style="display:grid;grid-template-columns:180px 1fr;gap:14px;">
-            <div class="field">
-              <label for="post-cat">板块分类</label>
-              <select class="select" id="post-cat" name="category">
-                <?php foreach (CommunityStore::CATEGORIES as $k => $label): ?>
-                  <?php if ($k === 'notice' && !$isAdmin) continue; ?>
-                  <option value="<?= e($k) ?>"><?= e($label) ?></option>
-                <?php endforeach; ?>
-              </select>
-            </div>
-            <div class="field">
-              <label for="post-title">标题</label>
-              <input class="input" id="post-title" name="title" required maxlength="100" placeholder="简明扼要地描述主题">
-            </div>
-          </div>
-          <div class="field">
-            <label for="post-body">正文内容</label>
-            <textarea class="textarea" id="post-body" name="content" required placeholder="支持多段落文本..."></textarea>
-          </div>
-          <button class="btn btn-solid" type="submit">立即发布</button>
-        </form>
-      <?php endif; ?>
 
       <div class="filter-bar">
         <div class="tabs">
@@ -233,21 +199,25 @@ renderSiteHeader($config, 'community', $detail ? (string) $detail['post']['title
 
       <div class="thread-list">
         <?php if (!$posts): ?>
-          <div style="padding:48px 0;text-align:center;color:var(--text-tertiary);">当前分类暂无帖子，来做第一个发帖的岛主吧。</div>
+          <div style="padding:48px 0;text-align:center;color:var(--text-tertiary);">当前分类暂无帖子，点击右上角发布第一篇图文主题吧。</div>
         <?php else: ?>
           <?php foreach ($posts as $item): ?>
-            <a class="thread-row" href="/community.php?id=<?= (int) $item['id'] ?>">
+            <a class="thread-row <?= !empty($item['cover_image']) ? 'has-cover' : '' ?>" href="/community.php?id=<?= (int) $item['id'] ?>">
               <img class="mc-avatar" src="<?= e(PlayerAuth::avatarUrl((string) $item['author_name'], 48)) ?>" alt="">
               <div>
                 <div class="thread-title-line">
                   <?php if ((int) $item['is_pinned'] === 1): ?><span class="badge badge-pin">置顶</span><?php endif; ?>
                   <span class="badge"><?= e(CommunityStore::CATEGORIES[$item['category']] ?? '讨论') ?></span>
                   <span class="thread-title"><?= e((string) $item['title']) ?></span>
+                  <?php if (!empty($item['cover_image'])): ?><span class="badge" style="color:var(--accent);">图文</span><?php endif; ?>
                 </div>
                 <div class="thread-sub">
                   <?= e((string) $item['author_name']) ?> · 活跃于 <?= e(formatTimeAgo((int) $item['last_reply_at'])) ?>
                 </div>
               </div>
+              <?php if (!empty($item['cover_image'])): ?>
+                <img class="thread-thumb" src="<?= e((string) $item['cover_image']) ?>" alt="" loading="lazy">
+              <?php endif; ?>
               <div class="thread-stats">
                 <div><?= (int) $item['reply_count'] ?> 回复</div>
                 <div style="color:var(--text-tertiary);font-size:0.7rem;"><?= (int) $item['views'] ?> 浏览</div>

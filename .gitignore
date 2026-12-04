@@ -26,6 +26,8 @@ runtime/
 cache/
 storage/cache/
 storage/data/
+/uploads/*
+!/uploads/.htaccess
 
 # 依赖目录（由包管理器安装，不提交到 Git）
 node_modules/

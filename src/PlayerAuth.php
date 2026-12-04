@@ -99,6 +99,12 @@ final class PlayerAuth
 
         $islandLevel = isset($meta['island_level']) ? max(0, (int) $meta['island_level']) : null;
         $playtime = isset($meta['playtime_minutes']) ? max(0, (int) $meta['playtime_minutes']) : null;
+        $sfRes = isset($meta['sf_researches']) ? max(0, (int) $meta['sf_researches']) : null;
+        $sfTot = isset($meta['sf_total']) ? max(0, (int) $meta['sf_total']) : null;
+        $balance = isset($meta['balance']) ? (float) $meta['balance'] : null;
+        $points = isset($meta['points']) ? max(0, (int) $meta['points']) : null;
+        $prefix = isset($meta['prefix']) ? mb_substr(trim((string) $meta['prefix']), 0, 32, 'UTF-8') : null;
+        $webBound = !empty($meta['web_bound']) ? 1 : null;
         $role = isset($meta['role']) && in_array($meta['role'], ['player', 'mod', 'admin'], true)
             ? (string) $meta['role']
             : null;
@@ -109,6 +115,12 @@ final class PlayerAuth
                     username = :name,
                     island_level = COALESCE(:il, island_level),
                     playtime_minutes = COALESCE(:pt, playtime_minutes),
+                    sf_researches = COALESCE(:sfr, sf_researches),
+                    sf_total = COALESCE(:sft, sf_total),
+                    balance = COALESCE(:bal, balance),
+                    points = COALESCE(:pts, points),
+                    prefix = COALESCE(:pfx, prefix),
+                    web_bound = COALESCE(:wb, web_bound),
                     role = COALESCE(:role, role),
                     last_seen_at = :now
                  WHERE id = :id'
@@ -117,6 +129,12 @@ final class PlayerAuth
                 ':name' => $cleanName,
                 ':il'   => $islandLevel,
                 ':pt'   => $playtime,
+                ':sfr'  => $sfRes,
+                ':sft'  => $sfTot,
+                ':bal'  => $balance,
+                ':pts'  => $points,
+                ':pfx'  => $prefix,
+                ':wb'   => $webBound,
                 ':role' => $role,
                 ':now'  => $now,
                 ':id'   => $existing['id'],
@@ -126,14 +144,20 @@ final class PlayerAuth
         }
 
         $ins = $pdo->prepare(
-            'INSERT INTO players (uuid, username, island_level, playtime_minutes, role, first_seen_at, last_seen_at, created_at)
-             VALUES (:uuid, :name, :il, :pt, :role, :now, :now, :now)'
+            'INSERT INTO players (uuid, username, island_level, playtime_minutes, sf_researches, sf_total, balance, points, prefix, web_bound, role, first_seen_at, last_seen_at, created_at)
+             VALUES (:uuid, :name, :il, :pt, :sfr, :sft, :bal, :pts, :pfx, :wb, :role, :now, :now, :now)'
         );
         $ins->execute([
             ':uuid' => $normUuid,
             ':name' => $cleanName,
             ':il'   => $islandLevel ?? 0,
             ':pt'   => $playtime ?? 0,
+            ':sfr'  => $sfRes ?? 0,
+            ':sft'  => $sfTot ?? 0,
+            ':bal'  => $balance ?? 0.0,
+            ':pts'  => $points ?? 0,
+            ':pfx'  => $prefix ?? '',
+            ':wb'   => $webBound ?? 0,
             ':role' => $role ?? 'player',
             ':now'  => $now,
         ]);
@@ -204,6 +228,7 @@ final class PlayerAuth
             throw new InvalidArgumentException('验证码无效或已过期，请刷新网页重新获取。');
         }
 
+        $meta['web_bound'] = 1;
         $player = self::upsertPlayer($uuid, $username, $meta);
 
         $upd = $pdo->prepare(
@@ -270,6 +295,7 @@ final class PlayerAuth
     {
         $pdo = Database::conn();
         $now = time();
+        $meta['web_bound'] = 1;
         $player = self::upsertPlayer($uuid, $username, $meta);
 
         $token = bin2hex(random_bytes(24));

@@ -51,6 +51,7 @@ renderSiteHeader($config, 'banlist', '封禁公示');
         <thead>
           <tr>
             <th>玩家</th>
+            <th>类型</th>
             <th>处罚原因</th>
             <th>执行管理员</th>
             <th>处罚时间</th>
@@ -59,7 +60,11 @@ renderSiteHeader($config, 'banlist', '封禁公示');
         </thead>
         <tbody>
           <?php foreach ($bans as $b): ?>
-            <?php $isActive = (int) $b['active'] === 1; ?>
+            <?php
+              $isActive = (int) $b['active'] === 1;
+              $ptype = (string) ($b['punish_type'] ?? 'ban');
+              $ptypeLabel = CommunityStore::PUNISH_TYPES[$ptype] ?? '封禁';
+            ?>
             <tr>
               <td>
                 <div style="display:flex;align-items:center;gap:10px;">
@@ -67,6 +72,7 @@ renderSiteHeader($config, 'banlist', '封禁公示');
                   <strong><?= e((string) $b['target_name']) ?></strong>
                 </div>
               </td>
+              <td><span class="badge"><?= e($ptypeLabel) ?></span></td>
               <td style="color:var(--text-secondary);"><?= e((string) $b['reason']) ?></td>
               <td style="font-family:var(--font-mono);font-size:0.8rem;color:var(--text-secondary);"><?= e((string) $b['staff_name']) ?></td>
               <td style="font-family:var(--font-mono);font-size:0.78rem;color:var(--text-tertiary);"><?= e(date('Y-m-d H:i', (int) $b['banned_at'])) ?></td>

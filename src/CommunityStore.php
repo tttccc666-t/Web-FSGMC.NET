@@ -2,9 +2,10 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/Database.php';
+require_once __DIR__ . '/HtmlSanitizer.php';
 
 /**
- * 原生内置社区论坛（发帖、回帖、置顶、分类筛选）与封禁公示（查询、搜索、插件同步、后台管理）服务
+ * 原生内置社区论坛（支持富文本 HTML + 图片封面 + 分类 + 置顶）与全类型处罚公示服务
  */
 final class CommunityStore
 {
@@ -16,7 +17,12 @@ final class CommunityStore
         'feedback' => '反馈建议',
     ];
 
-    /* ==================== 论坛模块 ==================== */
+    public const PUNISH_TYPES = [
+        'ban'  => '封禁',
+        'mute' => '禁言',
+        'kick' => '踢出',
+        'warn' => '警告',
+    ];
 
     /**
      * @return array{items: array<int, array<string, mixed>>, total: int}
@@ -75,8 +81,19 @@ final class CommunityStore
         return ['post' => $post, 'replies' => $rStmt->fetchAll()];
     }
 
-    public static function createPost(string $category, string $title, string $content, array $author, bool $allowNotice = false): int
-    {
+    /**
+     * 发布支持安全富文本 HTML 与图片的社区主题
+     *
+     * @param array<string, mixed> $author
+     */
+    public static function createPost(
+        string $category,
+        string $title,
+        string $content,
+        array $author,
+        bool $allowNotice = false,
+        string $format = 'html'
+    ): int {
         if (!isset(self::CATEGORIES[$category])) {
             $category = 'qa';
         }
@@ -85,24 +102,38 @@ final class CommunityStore
         }
 
         $cleanTitle = mb_substr(trim($title), 0, 100, 'UTF-8');
-        $cleanBody  = mb_substr(trim($content), 0, 8000, 'UTF-8');
         if (mb_strlen($cleanTitle, 'UTF-8') < 3) {
             throw new InvalidArgumentException('帖子标题至少需要 3 个字符。');
         }
-        if (mb_strlen($cleanBody, 'UTF-8') < 5) {
-            throw new InvalidArgumentException('帖子正文内容过短。');
+
+        $cover = '';
+        if ($format === 'html') {
+            $sanitized = HtmlSanitizer::clean($content);
+            if ($sanitized['text_length'] < 4) {
+                throw new InvalidArgumentException('帖子正文内容过短。');
+            }
+            $cleanBody = $sanitized['html'];
+            $cover = $sanitized['cover'];
+        } else {
+            $cleanBody = mb_substr(trim($content), 0, 12000, 'UTF-8');
+            if (mb_strlen($cleanBody, 'UTF-8') < 4) {
+                throw new InvalidArgumentException('帖子正文内容过短。');
+            }
+            $format = 'text';
         }
 
         $now = time();
         $pdo = Database::conn();
         $stmt = $pdo->prepare(
-            'INSERT INTO forum_posts (category, title, content, author_uuid, author_name, author_role, is_pinned, views, reply_count, last_reply_at, created_at)
-             VALUES (:cat, :title, :body, :uuid, :name, :role, 0, 1, 0, :now, :now)'
+            'INSERT INTO forum_posts (category, title, content, content_format, cover_image, author_uuid, author_name, author_role, is_pinned, views, reply_count, last_reply_at, created_at)
+             VALUES (:cat, :title, :body, :fmt, :cover, :uuid, :name, :role, 0, 1, 0, :now, :now)'
         );
         $stmt->execute([
             ':cat'   => $category,
             ':title' => $cleanTitle,
             ':body'  => $cleanBody,
+            ':fmt'   => $format,
+            ':cover' => $cover,
             ':uuid'  => (string) $author['uuid'],
             ':name'  => (string) $author['username'],
             ':role'  => (string) ($author['role'] ?? 'player'),
@@ -112,6 +143,9 @@ final class CommunityStore
         return (int) $pdo->lastInsertId();
     }
 
+    /**
+     * @param array<string, mixed> $author
+     */
     public static function createReply(int $postId, string $content, array $author): void
     {
         $cleanBody = mb_substr(trim($content), 0, 3000, 'UTF-8');
@@ -136,7 +170,7 @@ final class CommunityStore
             ':uuid' => (string) $author['uuid'],
             ':name' => (string) $author['username'],
             ':role' => (string) ($author['role'] ?? 'player'),
-            ':now'  => $now,
+            ':now'   => $now,
         ]);
 
         $pdo->prepare(
@@ -155,7 +189,7 @@ final class CommunityStore
         Database::conn()->prepare('DELETE FROM forum_posts WHERE id = :id')->execute([':id' => $postId]);
     }
 
-    /* ==================== 封禁公示模块 ==================== */
+    /* ==================== 封禁与处罚公示模块 ==================== */
 
     /**
      * @return array{items: array<int, array<string, mixed>>, total: int, active_count: int}
@@ -164,7 +198,6 @@ final class CommunityStore
     {
         $pdo = Database::conn();
         $now = time();
-        // 自动将已到期的临时封禁标记为非激活
         $pdo->prepare('UPDATE bans SET active = 0 WHERE active = 1 AND expires_at IS NOT NULL AND expires_at <= :now')
             ->execute([':now' => $now]);
 
@@ -212,27 +245,34 @@ final class CommunityStore
         ?int $expiresAt = null,
         string $targetUuid = '',
         string $source = 'web',
-        ?int $bannedAt = null
+        ?int $bannedAt = null,
+        string $punishType = 'ban'
     ): int {
         $cleanName = mb_substr(trim($targetName), 0, 32, 'UTF-8');
         $cleanReason = mb_substr(trim($reason), 0, 300, 'UTF-8');
         if ($cleanName === '' || $cleanReason === '') {
             throw new InvalidArgumentException('被处罚玩家名称与原因不能为空。');
         }
+        if (!isset(self::PUNISH_TYPES[$punishType])) {
+            $punishType = 'ban';
+        }
+        $isInstant = in_array($punishType, ['kick', 'warn'], true);
 
         $pdo = Database::conn();
         $stmt = $pdo->prepare(
-            'INSERT INTO bans (target_uuid, target_name, reason, staff_name, source, banned_at, expires_at, active)
-             VALUES (:uuid, :name, :reason, :staff, :src, :bat, :exp, 1)'
+            'INSERT INTO bans (punish_type, target_uuid, target_name, reason, staff_name, source, banned_at, expires_at, active)
+             VALUES (:ptype, :uuid, :name, :reason, :staff, :src, :bat, :exp, :act)'
         );
         $stmt->execute([
+            ':ptype'  => $punishType,
             ':uuid'   => $targetUuid !== '' ? Database::normalizeUuid($targetUuid) : '',
             ':name'   => $cleanName,
             ':reason' => $cleanReason,
             ':staff'  => mb_substr(trim($staffName) ?: 'Console', 0, 32, 'UTF-8'),
             ':src'    => $source,
             ':bat'    => $bannedAt ?? time(),
-            ':exp'    => $expiresAt,
+            ':exp'    => $isInstant ? null : $expiresAt,
+            ':act'    => $isInstant ? 0 : 1,
         ]);
 
         return (int) $pdo->lastInsertId();
@@ -244,14 +284,18 @@ final class CommunityStore
             ->execute([':r' => mb_substr(trim($unbanReason), 0, 200, 'UTF-8'), ':id' => $banId]);
     }
 
-    public static function unbanByPlayer(string $nameOrUuid, string $unbanReason = ''): int
+    public static function unbanByPlayer(string $nameOrUuid, string $unbanReason = '', ?string $punishType = null): int
     {
         $q = trim($nameOrUuid);
         $norm = Database::normalizeUuid($q);
-        $stmt = Database::conn()->prepare(
-            'UPDATE bans SET active = 0, unban_reason = :r WHERE active = 1 AND (target_name = :q COLLATE NOCASE OR target_uuid = :u)'
-        );
-        $stmt->execute([':r' => mb_substr(trim($unbanReason), 0, 200, 'UTF-8'), ':q' => $q, ':u' => $norm]);
+        $sql = 'UPDATE bans SET active = 0, unban_reason = :r WHERE active = 1 AND (target_name = :q COLLATE NOCASE OR target_uuid = :u)';
+        $params = [':r' => mb_substr(trim($unbanReason), 0, 200, 'UTF-8'), ':q' => $q, ':u' => $norm];
+        if ($punishType !== null && isset(self::PUNISH_TYPES[$punishType])) {
+            $sql .= ' AND punish_type = :pt';
+            $params[':pt'] = $punishType;
+        }
+        $stmt = Database::conn()->prepare($sql);
+        $stmt->execute($params);
         return $stmt->rowCount();
     }
 

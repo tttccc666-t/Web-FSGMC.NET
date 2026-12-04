@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three/three.module.min.js';
-import { createBlockMaterials } from './textures.js';
-import { buildEvolutionBlocks } from './islandEvolution.js';
+import { createBlockMaterials } from './textures.js?v=20261204v6';
+import { buildEvolutionBlocks } from './islandEvolution.js?v=20261204v6';
 
 function parseBlockState(raw) {
   const clean = String(raw || '').replace(/^minecraft:/, '');
@@ -25,21 +25,16 @@ function easeOutCubic(t) {
   return 1 - Math.pow(1 - x, 3);
 }
 
-/**
- * 参考 Faraway24/MinecraftSchematicEditor 的体素明暗烘焙：
- * 为每个标准方块实例计算 6 面原版方向光强 + 24 顶点邻接角落环境光遮蔽（AO）！
- * 彻底消除平涂立方体的廉价塑料感。
- */
 const FACE_SHADE = [
   0.72, // +X east
   0.72, // -X west
   1.00, // +Y up
-  0.52, // -Y down
+  0.50, // -Y down
   0.84, // +Z south
   0.84, // -Z north
 ];
 
-const AO_CURVE = [1.0, 0.82, 0.64, 0.46];
+const AO_CURVE = [1.0, 0.81, 0.63, 0.44];
 
 const NON_OCCLUDING = new Set([
   'cobweb', 'wheat', 'wall_torch', 'oak_sign', 'lantern',
@@ -107,29 +102,37 @@ export class SkyblockScene {
 
     this.targetProgress = 0;
     this.smoothProgress = 0;
+    this.scrollVelocity = 0;
     this.previewMode = false;
     this.previewProgress = 1.0;
 
-    // 预览模式自由旋转轨道
     this.orbit = {
       yaw: 0.72,
       pitch: 0.36,
-      distance: 26,
-      target: new THREE.Vector3(0, 1.2, -1.0),
+      distance: 27,
+      target: new THREE.Vector3(0, 1.5, -1.0),
       dragging: false,
       lastX: 0,
       lastY: 0,
     };
 
     this.evolBlocks = [];
+    this.clouds = [];
+    this.energyPulses = [];
+    this.beaconRings = [];
     this.torchLight = null;
+    this.reactorLight = null;
     this.beaconGroup = null;
+    this.skyUniforms = null;
+    this.embers = null;
     this.clock = new THREE.Clock();
     this.disposed = false;
 
     this._initRenderer();
     this._initScene();
+    this._initFlyThroughRig();
     this._buildWorld();
+    this._buildVFX();
     this._bindEvents();
     this._animate();
   }
@@ -138,7 +141,7 @@ export class SkyblockScene {
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
       antialias: true,
-      alpha: true,
+      alpha: false,
       powerPreference: 'high-performance',
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -151,25 +154,96 @@ export class SkyblockScene {
 
   _initScene() {
     this.scene = new THREE.Scene();
+    this.scene.fog = new THREE.FogExp2(0x0b1320, 0.011);
 
+    this.baseFov = window.innerWidth < 900 ? 48 : 38;
     this.camera = new THREE.PerspectiveCamera(
-      window.innerWidth < 900 ? 44 : 34,
+      this.baseFov,
       window.innerWidth / window.innerHeight,
       0.1,
-      240
+      320
     );
 
-    // 克制柔和的自然天光 + 暖阳投影（配合 Lambert + 烘焙 AO，呈现扎实建筑体块感）
-    const ambient = new THREE.AmbientLight('#dce8f5', 0.62);
+    // 程序化大气散射与极光星空穹顶 Shader
+    this.skyUniforms = {
+      uTime: { value: 0 },
+      uProgress: { value: 0 },
+      uSunDir: { value: new THREE.Vector3(0.55, 0.48, -0.68).normalize() },
+    };
+
+    const skyGeo = new THREE.SphereGeometry(190, 32, 24);
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: this.skyUniforms,
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vWorldPos = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vWorldPos;
+        uniform float uTime;
+        uniform float uProgress;
+        uniform vec3 uSunDir;
+
+        float hash(vec3 p) {
+          p = fract(p * 0.3183099 + 0.1);
+          p *= 17.0;
+          return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+        }
+
+        void main() {
+          vec3 dir = normalize(vWorldPos);
+          float h = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
+
+          // 随空岛演进从破晓暮蓝过渡至深邃极光夜空
+          vec3 abyss   = mix(vec3(0.035, 0.055, 0.095), vec3(0.025, 0.045, 0.075), uProgress);
+          vec3 horizon = mix(vec3(0.085, 0.145, 0.235), vec3(0.055, 0.165, 0.175), uProgress);
+          vec3 zenith  = mix(vec3(0.025, 0.040, 0.075), vec3(0.018, 0.030, 0.055), uProgress);
+
+          vec3 col = dir.y >= 0.0
+            ? mix(horizon, zenith, pow(clamp(dir.y, 0.0, 1.0), 0.55))
+            : mix(horizon, abyss, pow(clamp(-dir.y, 0.0, 1.0), 0.65));
+
+          // 柔和远日散射光晕
+          float sunAmt = max(dot(dir, uSunDir), 0.0);
+          col += vec3(0.95, 0.76, 0.52) * pow(sunAmt, 18.0) * (0.26 - uProgress * 0.10);
+          col += vec3(0.35, 0.75, 0.68) * pow(sunAmt, 5.0) * 0.07;
+
+          // 终局粘液极光丝带
+          float auroraWave = sin(dir.x * 5.5 + uTime * 0.35 + sin(dir.z * 4.0)) * 0.5 + 0.5;
+          float auroraBand = smoothstep(0.12, 0.45, dir.y) * smoothstep(0.85, 0.38, dir.y);
+          col += vec3(0.08, 0.58, 0.42) * auroraWave * auroraBand * (0.06 + uProgress * 0.18);
+
+          // 天顶稀疏星点
+          if (dir.y > 0.15) {
+            vec3 starCell = floor(dir * 165.0);
+            float st = hash(starCell);
+            if (st > 0.9945) {
+              float twinkle = 0.55 + 0.45 * sin(uTime * 2.4 + st * 80.0);
+              col += vec3(0.80, 0.92, 1.0) * twinkle * smoothstep(0.15, 0.55, dir.y) * 0.65;
+            }
+          }
+
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+    this.scene.add(new THREE.Mesh(skyGeo, skyMat));
+
+    const ambient = new THREE.AmbientLight('#d8e6f6', 0.60);
     this.scene.add(ambient);
 
-    const sun = new THREE.DirectionalLight('#fff5e0', 1.15);
-    sun.position.set(22, 36, 20);
+    const sun = new THREE.DirectionalLight('#fff4dc', 1.22);
+    sun.position.set(22, 36, -24);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.near = 4;
-    sun.shadow.camera.far = 96;
-    const d = 25;
+    sun.shadow.camera.far = 105;
+    const d = 26;
     sun.shadow.camera.left = -d;
     sun.shadow.camera.right = d;
     sun.shadow.camera.top = d;
@@ -177,9 +251,75 @@ export class SkyblockScene {
     sun.shadow.bias = -0.0006;
     this.scene.add(sun);
 
-    const skyFill = new THREE.DirectionalLight('#93c5fd', 0.22);
-    skyFill.position.set(-18, 12, -20);
-    this.scene.add(skyFill);
+    const bounce = new THREE.DirectionalLight('#6ee7b7', 0.25);
+    bounce.position.set(-18, -10, 18);
+    this.scene.add(bounce);
+
+    this.reactorLight = new THREE.PointLight('#34d399', 0.0, 22, 1.6);
+    this.reactorLight.position.set(0, 3.2, -15);
+    this.scene.add(this.reactorLight);
+  }
+
+  _initFlyThroughRig() {
+    /**
+     * FPV 电影级穿梭运镜路径（CatmullRom 曲线，经严格碰撞校验，绝不穿模卡方块）：
+     *
+     * 0.00 首屏开场：云端近景凝视初始空岛、橡树火把与木箱
+     * 0.16 破风俯冲：向东低空俯掠，贴近刚生长的圆石刷石机熔岩与金色麦浪 (x=9.5, y=2.6)
+     * 0.34 峡谷穿行：切入橡树树冠与西侧粘液工坊之间的空中走廊，掠过冶炼炉烟囱与太阳能排
+     * 0.54 贴桥疾驰：压低高度沿绿色货运能量连桥正上方高速向北穿梭 (x=1.8, y=2.5, z=-9.5)
+     * 0.70 绕塔盘旋：紧贴北翼悬浮核反应堆核心与高阶太阳能机翼盘旋拉升 (x=-6.5, y=4.6, z=-16.5)
+     * 0.84 穿拱冲霄：从北向南直接穿越云端石英穹拱下方净空！(x=2.2, y=6.4, z=-4.0 -> z=4.2)
+     * 1.00 史诗定格：掠过冲天而起的绿宝石信标光柱，拉升至东南高空全景俯仰整座粘液圣殿！
+     */
+    this.camPosCurve = new THREE.CatmullRomCurve3(
+      [
+        new THREE.Vector3(11.5, 5.2, 13.0),   // 0.00 首屏凝视初始空岛
+        new THREE.Vector3(10.8, 3.8, 5.5),    // 0.17 俯冲贴近东翼麦田与刷石机
+        new THREE.Vector3(2.2,  2.4, 6.4),    // 0.32 低空贴草坪掠过初始木箱与告示牌
+        new THREE.Vector3(-3.1, 2.2, 4.2),    // 0.46 切入西翼太阳能排前庭
+        new THREE.Vector3(-3.1, 2.4, -8.6),   // 0.62 穿过橡树与粘液工坊峡谷，贴能量连桥疾驰！
+        new THREE.Vector3(6.4,  4.9, -17.2),  // 0.76 环绕悬浮核反应堆卫星岛拉升
+        new THREE.Vector3(2.0,  6.4, -4.0),   // 0.88 正面穿越云端石英科技穹拱！
+        new THREE.Vector3(16.8, 8.6, 20.5),   // 1.00 穿过信标侧翼拉升至东南史诗全景
+      ],
+      false,
+      'catmullrom',
+      0.45
+    );
+
+    this.camLookCurve = new THREE.CatmullRomCurve3(
+      [
+        new THREE.Vector3(0.0,  2.8, 0.5),    // 0.00 初始空岛置于中下方，上方留白给标题
+        new THREE.Vector3(5.5,  1.2, -1.2),   // 0.17 聚焦沸腾岩浆刷石机与农田
+        new THREE.Vector3(-6.8, 2.2, -2.2),   // 0.33 望向组装中的粘液多方块工坊
+        new THREE.Vector3(-7.2, 2.0, -1.5),   // 0.48 凝视发光电容与工坊玻璃顶棚
+        new THREE.Vector3(0.0,  2.6, -15.2),  // 0.62 沿能量桥直指前方核反应堆塔
+        new THREE.Vector3(-0.5, 2.5, -14.5),  // 0.76 俯视反应堆核心与双翼太阳能阵列
+        new THREE.Vector3(0.0,  4.2, 8.0),    // 0.87 穿出穹拱瞬间锁定前方绿宝石信标台！
+        new THREE.Vector3(0.0,  3.8, -1.2),   // 1.00 宏伟全景居中仰望整座云端帝国
+      ],
+      false,
+      'catmullrom',
+      0.45
+    );
+
+    // 各节点无人机侧倾横滚角（弧度），赋予真实飞行器压弯穿梭临场感（起止均为 0 保持端庄）
+    this.rollKeyframes = [0.0, -0.07, 0.08, -0.06, 0.05, 0.09, -0.06, 0.0];
+    // 穿梭加速段微幅广角张力加成（度）
+    this.fovBoostKeyframes = [0, 5, 6, 4, 8, 6, 9, 0];
+
+    this._upVec = new THREE.Vector3(0, 1, 0);
+    this._forward = new THREE.Vector3();
+  }
+
+  _sampleScalarCurve(arr, p) {
+    const scaled = clamp(p, 0, 1) * (arr.length - 1);
+    const i = Math.floor(scaled);
+    const j = Math.min(arr.length - 1, i + 1);
+    const f = scaled - i;
+    const smooth = f * f * (3 - 2 * f);
+    return arr[i] + (arr[j] - arr[i]) * smooth;
   }
 
   _buildWorld() {
@@ -217,7 +357,6 @@ export class SkyblockScene {
     const evolutionBlocks = buildEvolutionBlocks(starterBlocks);
     const allBlocks = [...starterBlocks, ...evolutionBlocks];
 
-    // 建立实心体素占用表，供 4 角顶点 AO 烘焙精确计算拐角阴影
     const solidMap = new Map();
     for (const b of allBlocks) {
       const { name } = parseBlockState(b.state);
@@ -252,24 +391,171 @@ export class SkyblockScene {
       });
     }
 
-    // 克制柔和的终局信标光束
+    // 绿宝石信标主光束 + 脉冲能量环
     this.beaconGroup = new THREE.Group();
     this.beaconGroup.position.set(0, 3.5, 8);
-    const beamGeo = new THREE.CylinderGeometry(0.2, 0.24, 38, 8, 1, true);
-    beamGeo.translate(0, 19, 0);
-    this.beaconBeam = new THREE.Mesh(
-      beamGeo,
+
+    const coreGeo = new THREE.CylinderGeometry(0.16, 0.22, 52, 10, 1, true);
+    coreGeo.translate(0, 26, 0);
+    const haloGeo = new THREE.CylinderGeometry(0.42, 0.55, 52, 12, 1, true);
+    haloGeo.translate(0, 26, 0);
+
+    this.beaconCore = new THREE.Mesh(
+      coreGeo,
       new THREE.MeshBasicMaterial({
-        color: '#a7f3d0',
+        color: '#ecfdf5',
         transparent: true,
-        opacity: 0.36,
+        opacity: 0.75,
+        blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
         depthWrite: false,
       })
     );
-    this.beaconGroup.add(this.beaconBeam);
+    this.beaconHalo = new THREE.Mesh(
+      haloGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#10b981',
+        transparent: true,
+        opacity: 0.28,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    this.beaconGroup.add(this.beaconCore, this.beaconHalo);
+
+    const ringGeo = new THREE.TorusGeometry(0.65, 0.045, 8, 24);
+    ringGeo.rotateX(Math.PI / 2);
+    for (let i = 0; i < 4; i++) {
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: '#6ee7b7',
+        transparent: true,
+        opacity: 0.5,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.userData = { offset: i * 0.25 };
+      this.beaconGroup.add(ring);
+      this.beaconRings.push(ring);
+    }
+
     this.beaconGroup.visible = false;
     this.islandRoot.add(this.beaconGroup);
+  }
+
+  _buildVFX() {
+    // 1. 双层立体云海（岛底深渊浮云 y=-9..-13 增强低空俯冲空间纵深感 + 高空流云 y=17..23）
+    const lowCloudMat = new THREE.MeshBasicMaterial({
+      color: '#9fb8d4',
+      transparent: true,
+      opacity: 0.08,
+      depthWrite: false,
+    });
+    const highCloudMat = new THREE.MeshBasicMaterial({
+      color: '#dce9f8',
+      transparent: true,
+      opacity: 0.07,
+      depthWrite: false,
+    });
+
+    const cloudLayers = [
+      // 岛屿下方云海：穿梭俯冲时形成强烈参照系与纵深感
+      [-18, -9.5, 6, 16, 1.0, 9, lowCloudMat, 0.22],
+      [16, -11.0, -8, 20, 1.2, 10, lowCloudMat, 0.18],
+      [-6, -12.5, -24, 22, 1.2, 11, lowCloudMat, 0.25],
+      [22, -10.0, 18, 15, 1.0, 8, lowCloudMat, 0.20],
+      [-28, -11.5, -12, 18, 1.1, 9, lowCloudMat, 0.16],
+      // 高空流云
+      [-32, 18, -28, 18, 1.3, 7, highCloudMat, 0.15],
+      [28, 21, -34, 20, 1.4, 8, highCloudMat, 0.12],
+      [8, 19, 28, 16, 1.2, 6, highCloudMat, 0.17],
+    ];
+
+    for (const [cx, cy, cz, w, h, d, mat, spd] of cloudLayers) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(cx, cy, cz);
+      m.userData = { speed: spd };
+      this.scene.add(m);
+      this.clouds.push(m);
+    }
+
+    // 2. 粘液货运能量流光脉冲（沿北向能量桥与太阳能翼高速流动的翡翠光包，穿梭经过桥面时极具冲击力）
+    const pulseGeo = new THREE.BoxGeometry(0.18, 0.18, 0.55);
+    const pulseMat = new THREE.MeshBasicMaterial({
+      color: '#a7f3d0',
+      transparent: true,
+      opacity: 0.88,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    const routes = [
+      { from: new THREE.Vector3(-1, 1.05, -6.5), to: new THREE.Vector3(-1, 1.05, -13.5), minP: 0.62, speed: 0.85 },
+      { from: new THREE.Vector3(1, 1.05, -13.5), to: new THREE.Vector3(1, 1.05, -6.5),  minP: 0.62, speed: 0.85 },
+      { from: new THREE.Vector3(-8, 1.15, -15),  to: new THREE.Vector3(-1, 1.15, -15),   minP: 0.72, speed: 0.70 },
+      { from: new THREE.Vector3(8, 1.15, -15),   to: new THREE.Vector3(1, 1.15, -15),    minP: 0.72, speed: 0.70 },
+      { from: new THREE.Vector3(-8, 1.0, 2.5),   to: new THREE.Vector3(-5, 1.0, 2.0),    minP: 0.46, speed: 0.60 },
+    ];
+
+    routes.forEach((rt, idx) => {
+      for (let k = 0; k < 2; k++) {
+        const mesh = new THREE.Mesh(pulseGeo, pulseMat);
+        if (Math.abs(rt.to.x - rt.from.x) > Math.abs(rt.to.z - rt.from.z)) {
+          mesh.rotation.y = Math.PI / 2;
+        }
+        mesh.visible = false;
+        this.islandRoot.add(mesh);
+        this.energyPulses.push({
+          mesh,
+          from: rt.from,
+          to: rt.to,
+          minP: rt.minP,
+          speed: rt.speed,
+          phase: (idx * 0.23 + k * 0.5) % 1,
+        });
+      }
+    });
+
+    // 3. 悬浮微尘与熔岩/能量火星粒子场
+    const count = 180;
+    const pos = new Float32Array(count * 3);
+    const col = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const isEmber = i < 36;
+      if (isEmber) {
+        // 聚拢在东侧刷石机岩浆与西侧冶炼炉烟囱上方
+        const nearLava = i % 2 === 0;
+        pos[i * 3] = (nearLava ? 7.0 : -8.0) + (Math.random() - 0.5) * 2.2;
+        pos[i * 3 + 1] = 1.2 + Math.random() * 5.5;
+        pos[i * 3 + 2] = (nearLava ? -1.0 : -2.0) + (Math.random() - 0.5) * 2.2;
+        col[i * 3] = 1.0;
+        col[i * 3 + 1] = 0.58 + Math.random() * 0.3;
+        col[i * 3 + 2] = 0.18;
+      } else {
+        const ang = Math.random() * Math.PI * 2;
+        const rad = 2.5 + Math.random() * 20.0;
+        pos[i * 3] = Math.cos(ang) * rad;
+        pos[i * 3 + 1] = -6 + Math.random() * 19;
+        pos[i * 3 + 2] = Math.sin(ang) * rad - 3.5;
+        col[i * 3] = 0.42;
+        col[i * 3 + 1] = 0.92;
+        col[i * 3 + 2] = 0.72;
+      }
+    }
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    pGeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    this.emberMat = new THREE.PointsMaterial({
+      size: 0.16,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.55,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.embers = new THREE.Points(pGeo, this.emberMat);
+    this.islandRoot.add(this.embers);
   }
 
   _createBlockObject(rawState, x, y, z, stage, solidMap, isStarter) {
@@ -341,7 +627,7 @@ export class SkyblockScene {
       grp.position.set(x, y, z);
 
       if (isStarter && !this.torchLight) {
-        this.torchLight = new THREE.PointLight('#ffb35c', 1.6, 8, 1.8);
+        this.torchLight = new THREE.PointLight('#ffb35c', 1.75, 9, 1.8);
         this.torchLight.position.set(x, y + 0.35, z);
         this.islandRoot.add(this.torchLight);
       }
@@ -401,7 +687,6 @@ export class SkyblockScene {
       return mesh;
     }
 
-    // 标准实心体素：烘焙 4 角环境光遮蔽（AO）与原版 6 面明暗
     const mat = m[name] || m.stone;
     const bakedGeo = makeAOBakedBoxGeometry(x, y, z, stage, solidMap);
     const obj = new THREE.Mesh(bakedGeo, mat);
@@ -415,8 +700,8 @@ export class SkyblockScene {
     this._onResize = () => {
       const w = window.innerWidth;
       const h = window.innerHeight;
+      this.baseFov = w < 900 ? 48 : 38;
       this.camera.aspect = w / h;
-      this.camera.fov = w < 900 ? 44 : 34;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(w, h, false);
     };
@@ -463,10 +748,13 @@ export class SkyblockScene {
     this.previewMode = Boolean(enabled);
     if (this.previewMode) {
       this.previewProgress = this.smoothProgress > 0.1 ? this.smoothProgress : 1.0;
-      this.orbit.yaw = 0.65 + this.previewProgress * 0.55;
-      this.orbit.pitch = 0.38;
+      this.orbit.yaw = 0.72;
+      this.orbit.pitch = 0.36;
       this.orbit.distance = 27;
-      this.orbit.target.set(0, 1.5, -1.5);
+      this.orbit.target.set(0, 1.5, -1.2);
+      this.camera.up.set(0, 1, 0);
+      this.camera.fov = this.baseFov;
+      this.camera.updateProjectionMatrix();
     }
   }
 
@@ -496,16 +784,17 @@ export class SkyblockScene {
         b.obj.visible = true;
         const ease = easeOutCubic(rawT);
         b.obj.scale.setScalar(Math.max(0.001, ease));
-        b.obj.position.y = b.baseY + (1 - ease) * (b.fromBelow ? -0.65 : 0.55);
+        b.obj.position.y = b.baseY + (1 - ease) * (b.fromBelow ? -0.85 : 0.7);
         b.state = 1;
       }
     }
 
-    const beamT = clamp((progress - 0.88) / 0.1, 0, 1);
+    const beamT = clamp((progress - 0.84) / 0.1, 0, 1);
     if (beamT > 0.01) {
       this.beaconGroup.visible = true;
-      this.beaconGroup.scale.set(1, beamT, 1);
-      this.beaconBeam.material.opacity = 0.36 * beamT;
+      this.beaconGroup.scale.set(0.75 + beamT * 0.25, beamT, 0.75 + beamT * 0.25);
+      this.beaconCore.material.opacity = 0.75 * beamT;
+      this.beaconHalo.material.opacity = 0.28 * beamT;
     } else {
       this.beaconGroup.visible = false;
     }
@@ -519,20 +808,70 @@ export class SkyblockScene {
     const elapsed = this.clock.elapsedTime;
 
     const desired = this.previewMode ? this.previewProgress : this.targetProgress;
-    // 紧致跟手的阻尼响应（不拖泥带水、不橡皮筋晃动）
-    this.smoothProgress += (desired - this.smoothProgress) * (1 - Math.exp(-10 * dt));
+    const prevP = this.smoothProgress;
+    this.smoothProgress += (desired - this.smoothProgress) * (1 - Math.exp(-7.5 * dt));
+    const speed = Math.abs(this.smoothProgress - prevP) / Math.max(dt, 0.001);
 
     const p = this.smoothProgress;
     this._updateEvolution(p);
     this.onProgressChange(p);
 
+    if (this.skyUniforms) {
+      this.skyUniforms.uTime.value = elapsed;
+      this.skyUniforms.uProgress.value = p;
+    }
+
     if (this.torchLight) {
-      this.torchLight.intensity = 1.55 + Math.sin(elapsed * 8.5) * 0.1;
+      this.torchLight.intensity = 1.65 + Math.sin(elapsed * 9.0) * 0.14;
+    }
+    if (this.reactorLight) {
+      this.reactorLight.intensity = clamp((p - 0.6) * 4.5, 0, 1.8) * (0.9 + 0.1 * Math.sin(elapsed * 4.0));
+    }
+
+    // 能量桥光脉冲疾驰动画
+    for (const ep of this.energyPulses) {
+      if (p < ep.minP) {
+        ep.mesh.visible = false;
+      } else {
+        ep.mesh.visible = true;
+        const u = (elapsed * ep.speed + ep.phase) % 1;
+        ep.mesh.position.lerpVectors(ep.from, ep.to, u);
+      }
+    }
+
+    // 信标上升能量环动画
+    if (this.beaconGroup.visible) {
+      this.beaconHalo.rotation.y = elapsed * 0.6;
+      for (const ring of this.beaconRings) {
+        const u = (elapsed * 0.42 + ring.userData.offset) % 1;
+        ring.position.y = u * 26;
+        ring.scale.setScalar(0.8 + u * 1.4);
+        ring.material.opacity = (1 - u) * 0.48;
+      }
+    }
+
+    // 浮云与微尘火星上升
+    for (const c of this.clouds) {
+      c.position.x += c.userData.speed * dt;
+      if (c.position.x > 56) c.position.x = -56;
+    }
+    if (this.embers) {
+      const posAttr = this.embers.geometry.attributes.position;
+      const arr = posAttr.array;
+      for (let i = 0; i < 180; i++) {
+        const isEmber = i < 36;
+        arr[i * 3 + 1] += (isEmber ? 0.85 : 0.25) * dt;
+        if (isEmber && arr[i * 3 + 1] > 7.2) arr[i * 3 + 1] = 1.2;
+        if (!isEmber && arr[i * 3 + 1] > 14) arr[i * 3 + 1] = -6;
+      }
+      posAttr.needsUpdate = true;
+      this.emberMat.opacity = 0.35 + p * 0.35;
     }
 
     if (this.previewMode) {
       const r = this.orbit.distance;
       const cp = Math.cos(this.orbit.pitch);
+      this.camera.up.set(0, 1, 0);
       this.camera.position.set(
         this.orbit.target.x + r * Math.sin(this.orbit.yaw) * cp,
         this.orbit.target.y + r * Math.sin(this.orbit.pitch),
@@ -540,27 +879,28 @@ export class SkyblockScene {
       );
       this.camera.lookAt(this.orbit.target);
     } else {
-      /**
-       * 沉稳克制的定轴运镜（零左右摇摆！）：
-       * 空岛始终稳坐画面中下方，上方留出开阔纯净留白展示随滚动切换的文字。
-       * 随着空岛规模扩大，镜头仅沿等轴测方向缓慢后拉升高、微幅偏转 42°。
-       */
-      const isMobile = window.innerWidth < 900;
-      const yaw = 0.64 + p * 0.72; // 仅从 36° 沉稳滑移至 78°，绝不大幅乱晃
-      const pitch = 0.32 + p * 0.12;
-      const dist = (isMobile ? 20.5 : 16.8) + p * 15.5;
-      const cp = Math.cos(pitch);
+      // FPV 电影穿梭运镜：采样样条位置与注视点 + 弯道自然横滚角 + 穿梭广角速度感张力
+      const pos = this.camPosCurve.getPoint(p);
+      const look = this.camLookCurve.getPoint(p);
 
-      // 视线焦点略高于空岛本身（y = 3.8 -> 5.0），自然将空岛构图在屏幕中下方，把上半屏干净留白让给文字
-      const lookY = (isMobile ? 3.4 : 3.9) + p * 1.1;
-      const lookZ = -p * 2.2;
+      // 移动端略微拉宽退后保证视野舒展
+      if (window.innerWidth < 900) {
+        pos.multiplyScalar(1.12);
+      }
 
-      this.camera.position.set(
-        Math.sin(yaw) * cp * dist,
-        lookY + Math.sin(pitch) * dist,
-        lookZ + Math.cos(yaw) * cp * dist
-      );
-      this.camera.lookAt(0, lookY, lookZ);
+      const roll = this._sampleScalarCurve(this.rollKeyframes, p);
+      const fovBoost = this._sampleScalarCurve(this.fovBoostKeyframes, p) + clamp(speed * 10, 0, 5);
+      const nextFov = this.baseFov + fovBoost;
+      if (Math.abs(this.camera.fov - nextFov) > 0.05) {
+        this.camera.fov += (nextFov - this.camera.fov) * (1 - Math.exp(-8 * dt));
+        this.camera.updateProjectionMatrix();
+      }
+
+      this.camera.position.copy(pos);
+      this._forward.subVectors(look, pos).normalize();
+      this._upVec.set(0, 1, 0).applyAxisAngle(this._forward, roll);
+      this.camera.up.copy(this._upVec);
+      this.camera.lookAt(look);
     }
 
     this.renderer.render(this.scene, this.camera);

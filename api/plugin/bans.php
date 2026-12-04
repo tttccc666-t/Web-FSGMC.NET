@@ -29,9 +29,9 @@ if (!is_array($payload)) {
 }
 
 try {
-    $action = (string) ($payload['action'] ?? 'ban');
+    $action = strtolower(trim((string) ($payload['action'] ?? 'ban')));
 
-    if ($action === 'ban') {
+    if (in_array($action, ['ban', 'mute', 'kick', 'warn'], true)) {
         $id = CommunityStore::addBan(
             (string) ($payload['target_name'] ?? $payload['username'] ?? ''),
             (string) ($payload['reason'] ?? '违反服务器公约'),
@@ -39,15 +39,17 @@ try {
             isset($payload['expires_at']) && $payload['expires_at'] !== null ? (int) $payload['expires_at'] : null,
             (string) ($payload['target_uuid'] ?? $payload['uuid'] ?? ''),
             'plugin',
-            isset($payload['banned_at']) ? (int) $payload['banned_at'] : null
+            isset($payload['banned_at']) ? (int) $payload['banned_at'] : null,
+            $action
         );
-        echo json_encode(['ok' => true, 'ban_id' => $id], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['ok' => true, 'record_id' => $id, 'type' => $action], JSON_UNESCAPED_UNICODE);
         exit;
     }
 
-    if ($action === 'unban') {
+    if (in_array($action, ['unban', 'unmute'], true)) {
         $q = (string) ($payload['target_uuid'] ?? $payload['target_name'] ?? $payload['username'] ?? '');
-        $affected = CommunityStore::unbanByPlayer($q, (string) ($payload['unban_reason'] ?? '服务端解除处罚'));
+        $ptype = $action === 'unmute' ? 'mute' : 'ban';
+        $affected = CommunityStore::unbanByPlayer($q, (string) ($payload['unban_reason'] ?? '服务端解除处罚'), $ptype);
         echo json_encode(['ok' => true, 'unbanned_count' => $affected], JSON_UNESCAPED_UNICODE);
         exit;
     }

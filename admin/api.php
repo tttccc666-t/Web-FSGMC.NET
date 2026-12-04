@@ -126,6 +126,34 @@ try {
         exit;
     }
 
+    if ($action === 'dispatch_task') {
+        $cmd = mb_substr(trim((string) ($body['command'] ?? '')), 0, 400, 'UTF-8');
+        $tName = mb_substr(trim((string) ($body['target_name'] ?? '')), 0, 32, 'UTF-8');
+        $reqOn = !empty($body['require_online']) ? 1 : 0;
+        if ($cmd === '') {
+            throw new InvalidArgumentException('指令内容不能为空（无需带斜杠 /）。');
+        }
+        $pdo = Database::conn();
+        $tUuid = '';
+        if ($tName !== '') {
+            $ps = $pdo->prepare('SELECT uuid FROM players WHERE username = :n COLLATE NOCASE LIMIT 1');
+            $ps->execute([':n' => $tName]);
+            $tUuid = (string) ($ps->fetchColumn() ?: '');
+        }
+        $pdo->prepare(
+            "INSERT INTO plugin_tasks (target_uuid, target_name, task_type, command_str, require_online, status, created_at)
+             VALUES (:u, :n, 'command', :c, :ro, 'pending', :now)"
+        )->execute([
+            ':u'   => $tUuid,
+            ':n'   => $tName,
+            ':c'   => ltrim($cmd, '/'),
+            ':ro'  => $reqOn,
+            ':now' => time(),
+        ]);
+        echo json_encode(['ok' => true, 'message' => '指令已加入待派发队列，服务端插件轮询后将自动执行。'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     if ($action === 'clear_cache') {
         $cleared = 0;
         foreach (glob(__DIR__ . '/../storage/cache/*.json') ?: [] as $file) {
