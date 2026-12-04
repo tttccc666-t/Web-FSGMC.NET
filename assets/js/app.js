@@ -94,7 +94,7 @@ async function initHomepageTheater() {
   const canvas = document.getElementById('skyblock-canvas');
   if (!theater || !canvas) return;
 
-  const ver = window.__ASSET_VER__ || '20261204v7';
+  const ver = window.__ASSET_VER__ || '20261204v8';
   const { SkyblockScene } = await import(`./scene.js?v=${encodeURIComponent(ver)}`);
 
   let starterData = window.__FSGMC_ISLAND__ || null;

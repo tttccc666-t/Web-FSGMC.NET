@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three/three.module.min.js';
-import { createBlockMaterials } from './textures.js?v=20261204v7';
-import { buildEvolutionBlocks } from './islandEvolution.js?v=20261204v7';
+import { createBlockMaterials } from './textures.js?v=20261204v8';
+import { buildEvolutionBlocks } from './islandEvolution.js?v=20261204v8';
 
 function parseBlockState(raw) {
   const clean = String(raw || '').replace(/^minecraft:/, '');
@@ -23,6 +23,14 @@ function clamp(v, min, max) {
 function easeOutCubic(t) {
   const x = clamp(t, 0, 1);
   return 1 - Math.pow(1 - x, 3);
+}
+
+/**
+ * 柔和起止缓冲曲线：首尾 12% 轻微缓入缓出，中段保持均匀线性推进，兼顾跟手度与电影起幅/落幅感
+ */
+function cinematicProgressCurve(p) {
+  const x = clamp(p, 0, 1);
+  return x * x * (3 - 2 * x) * 0.28 + x * 0.72;
 }
 
 const FACE_SHADE = [
@@ -102,14 +110,26 @@ export class SkyblockScene {
 
     this.targetProgress = 0;
     this.smoothProgress = 0;
+    this.progressVel = 0;
+
     this.previewMode = false;
     this.previewProgress = 1.0;
 
+    this.pointerX = 0;
+    this.pointerY = 0;
+    this.smoothPointerX = 0;
+    this.smoothPointerY = 0;
+    this.smoothOffsetY = -0.10;
+
+    // 自由预览模式：带阻尼惯性的轨道控制器
     this.orbit = {
-      yaw: 0.72,
+      targetYaw: 0.68,
+      targetPitch: 0.36,
+      targetDist: 26,
+      yaw: 0.68,
       pitch: 0.36,
-      distance: 27,
-      target: new THREE.Vector3(0, 1.5, -1.0),
+      dist: 26,
+      target: new THREE.Vector3(0, 1.8, -1.0),
       dragging: false,
       lastX: 0,
       lastY: 0,
@@ -120,12 +140,13 @@ export class SkyblockScene {
     this.reactorLight = null;
     this.beaconGroup = null;
     this.skyUniforms = null;
+    this.camInitialized = false;
     this.clock = new THREE.Clock();
     this.disposed = false;
 
     this._initRenderer();
     this._initScene();
-    this._initFlyThroughRig();
+    this._initCinemaCraneRig();
     this._buildWorld();
     this._bindEvents();
     this._animate();
@@ -148,10 +169,9 @@ export class SkyblockScene {
 
   _initScene() {
     this.scene = new THREE.Scene();
-    // 深邃纯净黑曜石雾效，与页面 #040507 背景浑然一体
     this.scene.fog = new THREE.FogExp2(0x040507, 0.0115);
 
-    this.baseFov = window.innerWidth < 900 ? 48 : 38;
+    this.baseFov = window.innerWidth < 900 ? 46 : 36;
     this.camera = new THREE.PerspectiveCamera(
       this.baseFov,
       window.innerWidth / window.innerHeight,
@@ -159,11 +179,6 @@ export class SkyblockScene {
       300
     );
 
-    /**
-     * Apple 级纯粹暗房天幕 Shader：
-     * 去除杂乱星点与浮尘粒子，使用极深邃的 OLED 黑曜石底色（#020305 ~ #070b10），
-     * 仅在地平线后方保留一丝极克制的微弱轮廓背光，衬托前景空岛立体质感与纯白排版。
-     */
     this.skyUniforms = {
       uProgress: { value: 0 },
     };
@@ -187,13 +202,13 @@ export class SkyblockScene {
         void main() {
           vec3 dir = normalize(vWorldPos);
 
-          vec3 zenith  = vec3(0.010, 0.013, 0.020); // #030405 极深墨黑
+          vec3 zenith  = vec3(0.010, 0.013, 0.020);
           vec3 horizon = mix(
-            vec3(0.028, 0.038, 0.056),              // 初始克制冷岩深灰黑
-            vec3(0.022, 0.046, 0.044),              // 终局极微弱深翡翠暗调
+            vec3(0.028, 0.038, 0.056),
+            vec3(0.022, 0.046, 0.044),
             uProgress
           );
-          vec3 abyss   = vec3(0.012, 0.015, 0.022); // #030406 与正文背景无缝衔接
+          vec3 abyss   = vec3(0.012, 0.015, 0.022);
 
           vec3 col = dir.y >= 0.0
             ? mix(horizon, zenith, pow(clamp(dir.y, 0.0, 1.0), 0.48))
@@ -205,7 +220,6 @@ export class SkyblockScene {
     });
     this.scene.add(new THREE.Mesh(skyGeo, skyMat));
 
-    // 摄影棚高反差布光：压低漫反射底光使暗部深邃干净，强化主光投影层次
     const ambient = new THREE.AmbientLight('#cfd9e6', 0.48);
     this.scene.add(ambient);
 
@@ -232,54 +246,57 @@ export class SkyblockScene {
     this.scene.add(this.reactorLight);
   }
 
-  _initFlyThroughRig() {
-    // 经 400 点碰撞检测零穿模的 FPV 电影穿梭运镜曲线
-    this.camPosCurve = new THREE.CatmullRomCurve3(
-      [
-        new THREE.Vector3(11.5, 5.2, 13.0),   // 0.00 首屏凝视初始空岛
-        new THREE.Vector3(10.8, 3.8, 5.5),    // 0.17 俯冲贴近东翼麦田与刷石机
-        new THREE.Vector3(2.2,  2.4, 6.4),    // 0.32 低空贴草坪掠过初始木箱与告示牌
-        new THREE.Vector3(-3.1, 2.2, 4.2),    // 0.46 切入西翼太阳能排前庭
-        new THREE.Vector3(-3.1, 2.4, -8.6),   // 0.62 穿过橡树与粘液工坊峡谷，贴能量连桥疾驰
-        new THREE.Vector3(6.4,  4.9, -17.2),  // 0.76 环绕悬浮核反应堆卫星岛拉升
-        new THREE.Vector3(2.0,  6.4, -4.0),   // 0.88 正面穿越云端石英科技穹拱
-        new THREE.Vector3(16.8, 8.6, 20.5),   // 1.00 掠过信标侧翼拉升至东南史诗全景
-      ],
-      false,
-      'catmullrom',
-      0.45
-    );
+  _initCinemaCraneRig() {
+    /**
+     * 一镜到底（One-Take）等弧长电影摇臂丝带轨迹：
+     * - 采用向心样条（centripetal Catmull-Rom）彻底杜绝拐角过冲与回头甩镜
+     * - 通过 getUtoTmapping(u) 严格保证全程空间移动速度均匀，且机位与注视焦点 100% 同步
+     * - 沿逆时针连续丝滑巡礼：初始空岛特写 → 东翼刷石麦田低掠 → 东北能量桥纵深 → 北翼反应堆卫星岛 → 西翼水晶塔与粘液工坊前景视差 → 南殿信标升空 → 东南史诗落幅全景
+     */
+    const camWaypoints = [
+      new THREE.Vector3(9.4,  4.5, 10.8),   // 00: 首屏饱满近景（橡树、火把、宝箱与告示牌）
+      new THREE.Vector3(11.6, 3.6, 1.8),    // 01: 东翼低掠（贴近沸腾岩浆刷石机与金色小麦）
+      new THREE.Vector3(8.2,  4.1, -9.8),   // 02: 东北穿廊（沿能量连桥侧翼推进）
+      new THREE.Vector3(-4.2, 4.9, -19.5),  // 03: 北翼巡航（环绕悬浮核反应堆与双翼太阳能阵列）
+      new THREE.Vector3(-13.8, 4.9, -4.2),  // 04: 西翼视差（从悬浮水晶塔内侧滑过，近观粘液多方块工坊）
+      new THREE.Vector3(-8.8, 5.6, 12.6),   // 05: 南殿揭幕（掠过西南水晶塔，直击绿宝石信标光柱点燃）
+      new THREE.Vector3(14.5, 8.4, 19.8),   // 06: 史诗落幅（升格拉出黄金等轴测全景，收纳整座云端帝国）
+    ];
 
-    this.camLookCurve = new THREE.CatmullRomCurve3(
-      [
-        new THREE.Vector3(0.0,  2.9, 0.5),    // 0.00 初始空岛置于中下方，上方留白纯净展示文字
-        new THREE.Vector3(5.5,  1.2, -1.2),   // 0.17 聚焦沸腾岩浆刷石机与农田
-        new THREE.Vector3(-6.8, 2.2, -2.2),   // 0.32 望向组装中的粘液多方块工坊
-        new THREE.Vector3(-7.2, 2.0, -1.5),   // 0.46 凝视发光电容与工坊顶棚
-        new THREE.Vector3(0.0,  2.6, -15.2),  // 0.62 沿能量桥直指前方核反应堆塔
-        new THREE.Vector3(-0.5, 2.5, -14.5),  // 0.76 俯视反应堆核心与双翼太阳能阵列
-        new THREE.Vector3(0.0,  4.2, 8.0),    // 0.88 穿出穹拱瞬间锁定前方绿宝石信标台
-        new THREE.Vector3(0.0,  3.8, -1.2),   // 1.00 全景居中仰望整座云端圣殿
-      ],
-      false,
-      'catmullrom',
-      0.45
-    );
+    const lookWaypoints = [
+      new THREE.Vector3(0.0,  2.0, 0.3),
+      new THREE.Vector3(2.4,  1.4, -0.5),
+      new THREE.Vector3(-0.4, 1.8, -6.5),
+      new THREE.Vector3(-0.4, 2.2, -12.5),
+      new THREE.Vector3(-3.0, 2.0, -2.0),
+      new THREE.Vector3(-0.2, 2.8, 2.8),
+      new THREE.Vector3(0.0,  2.8, -1.2),
+    ];
 
-    this.rollKeyframes = [0.0, -0.06, 0.06, -0.05, 0.04, 0.07, -0.05, 0.0];
-    this.fovBoostKeyframes = [0, 4, 5, 4, 7, 5, 7, 0];
+    this.camPosCurve = new THREE.CatmullRomCurve3(camWaypoints, false, 'centripetal', 0.5);
+    this.camLookCurve = new THREE.CatmullRomCurve3(lookWaypoints, false, 'centripetal', 0.5);
+    this.camPosCurve.arcLengthDivisions = 400;
 
-    this._upVec = new THREE.Vector3(0, 1, 0);
+    // 极克制的摇臂弯道微倾角（最大仅 ~2.3°，起止归零，自然赋予航空滑行呼吸感而不歪斜）
+    this.rollProfile = [0.0, -0.032, -0.025, 0.035, 0.038, 0.022, 0.0];
+    // 中段巡航微幅广角舒展，首尾收束凝聚主体
+    this.fovProfile = [0.0, 2.2, 3.0, 3.5, 3.0, 2.0, 0.0];
+
+    this._desiredPos = new THREE.Vector3();
+    this._desiredLook = new THREE.Vector3();
     this._forward = new THREE.Vector3();
+    this._upVec = new THREE.Vector3(0, 1, 0);
+    this._lookMatrix = new THREE.Matrix4();
+    this._targetQuat = new THREE.Quaternion();
   }
 
-  _sampleScalarCurve(arr, p) {
-    const scaled = clamp(p, 0, 1) * (arr.length - 1);
+  _sampleProfile(arr, u) {
+    const scaled = clamp(u, 0, 1) * (arr.length - 1);
     const i = Math.floor(scaled);
     const j = Math.min(arr.length - 1, i + 1);
     const f = scaled - i;
-    const smooth = f * f * (3 - 2 * f);
-    return arr[i] + (arr[j] - arr[i]) * smooth;
+    const s = f * f * (3 - 2 * f);
+    return arr[i] + (arr[j] - arr[i]) * s;
   }
 
   _buildWorld() {
@@ -351,7 +368,6 @@ export class SkyblockScene {
       });
     }
 
-    // 极简纯净的终局信标光束（去除繁杂光环，保持画面克制高级）
     this.beaconGroup = new THREE.Group();
     this.beaconGroup.position.set(0, 3.5, 8);
 
@@ -529,20 +545,24 @@ export class SkyblockScene {
     this._onResize = () => {
       const w = window.innerWidth;
       const h = window.innerHeight;
-      this.baseFov = w < 900 ? 48 : 38;
+      this.baseFov = w < 900 ? 46 : 36;
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(w, h, false);
     };
 
     this._onPointerMove = (e) => {
-      if (!this.previewMode || !this.orbit.dragging) return;
-      const dx = e.clientX - this.orbit.lastX;
-      const dy = e.clientY - this.orbit.lastY;
-      this.orbit.lastX = e.clientX;
-      this.orbit.lastY = e.clientY;
-      this.orbit.yaw -= dx * 0.0062;
-      this.orbit.pitch = clamp(this.orbit.pitch + dy * 0.0052, -0.25, 1.2);
+      if (this.previewMode && this.orbit.dragging) {
+        const dx = e.clientX - this.orbit.lastX;
+        const dy = e.clientY - this.orbit.lastY;
+        this.orbit.lastX = e.clientX;
+        this.orbit.lastY = e.clientY;
+        this.orbit.targetYaw -= dx * 0.0058;
+        this.orbit.targetPitch = clamp(this.orbit.targetPitch + dy * 0.0048, -0.22, 1.18);
+        return;
+      }
+      this.pointerX = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+      this.pointerY = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
     };
 
     this._onPointerDown = (e) => {
@@ -559,7 +579,7 @@ export class SkyblockScene {
     this._onWheel = (e) => {
       if (!this.previewMode) return;
       e.preventDefault();
-      this.orbit.distance = clamp(this.orbit.distance + e.deltaY * 0.018, 10, 48);
+      this.orbit.targetDist = clamp(this.orbit.targetDist + e.deltaY * 0.016, 10, 46);
     };
 
     window.addEventListener('resize', this._onResize);
@@ -577,13 +597,14 @@ export class SkyblockScene {
     this.previewMode = Boolean(enabled);
     if (this.previewMode) {
       this.previewProgress = this.smoothProgress > 0.1 ? this.smoothProgress : 1.0;
-      this.orbit.yaw = 0.72;
-      this.orbit.pitch = 0.36;
-      this.orbit.distance = 27;
-      this.orbit.target.set(0, 1.5, -1.2);
-      this.camera.up.set(0, 1, 0);
-      this.camera.fov = this.baseFov;
-      this.camera.updateProjectionMatrix();
+      const offset = this.camera.position.clone().sub(this.orbit.target);
+      const len = clamp(offset.length(), 13, 34);
+      const yaw = Math.atan2(offset.x, offset.z);
+      const pitch = clamp(Math.asin(clamp(offset.y / Math.max(0.1, offset.length()), -0.95, 0.95)), -0.15, 1.1);
+
+      this.orbit.yaw = this.orbit.targetYaw = yaw;
+      this.orbit.pitch = this.orbit.targetPitch = pitch;
+      this.orbit.dist = this.orbit.targetDist = len;
     }
   }
 
@@ -618,7 +639,7 @@ export class SkyblockScene {
       }
     }
 
-    const beamT = clamp((progress - 0.85) / 0.1, 0, 1);
+    const beamT = clamp((progress - 0.82) / 0.1, 0, 1);
     if (beamT > 0.01) {
       this.beaconGroup.visible = true;
       this.beaconGroup.scale.set(0.8 + beamT * 0.2, beamT, 0.8 + beamT * 0.2);
@@ -636,10 +657,15 @@ export class SkyblockScene {
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const elapsed = this.clock.elapsedTime;
 
+    // 二阶临界阻尼平滑弹簧：消除鼠标滚轮刻度跳变，同时保持零回弹、高跟手度
     const desired = this.previewMode ? this.previewProgress : this.targetProgress;
-    const prevP = this.smoothProgress;
-    this.smoothProgress += (desired - this.smoothProgress) * (1 - Math.exp(-7.5 * dt));
-    const speed = Math.abs(this.smoothProgress - prevP) / Math.max(dt, 0.001);
+    const omega = 8.2;
+    const accel = omega * omega * (desired - this.smoothProgress) - 2 * omega * this.progressVel;
+    this.progressVel += accel * dt;
+    this.smoothProgress = clamp(this.smoothProgress + this.progressVel * dt, 0, 1);
+
+    this.smoothPointerX += (this.pointerX - this.smoothPointerX) * (1 - Math.exp(-3.2 * dt));
+    this.smoothPointerY += (this.pointerY - this.smoothPointerY) * (1 - Math.exp(-3.2 * dt));
 
     const p = this.smoothProgress;
     this._updateEvolution(p);
@@ -648,45 +674,86 @@ export class SkyblockScene {
     if (this.skyUniforms) {
       this.skyUniforms.uProgress.value = p;
     }
-
     if (this.torchLight) {
       this.torchLight.intensity = 1.55 + Math.sin(elapsed * 8.0) * 0.1;
     }
     if (this.reactorLight) {
-      this.reactorLight.intensity = clamp((p - 0.6) * 4.0, 0, 1.5);
+      this.reactorLight.intensity = clamp((p - 0.55) * 4.0, 0, 1.5);
     }
 
-    if (this.previewMode) {
-      const r = this.orbit.distance;
-      const cp = Math.cos(this.orbit.pitch);
-      this.camera.up.set(0, 1, 0);
-      this.camera.position.set(
-        this.orbit.target.x + r * Math.sin(this.orbit.yaw) * cp,
-        this.orbit.target.y + r * Math.sin(this.orbit.pitch),
-        this.orbit.target.z + r * Math.cos(this.orbit.yaw) * cp
-      );
-      this.camera.lookAt(this.orbit.target);
-    } else {
-      const pos = this.camPosCurve.getPoint(p);
-      const look = this.camLookCurve.getPoint(p);
+    // 静置时极细微的航拍悬停呼吸感（仅 0.08 格，温润自然）
+    this.islandRoot.position.y = Math.sin(elapsed * 0.65) * 0.08;
 
-      if (window.innerWidth < 900) {
-        pos.multiplyScalar(1.12);
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const isMobile = w < 900;
+
+    if (this.previewMode) {
+      // 自由预览模式：归零垂直移轴，启用丝滑阻尼轨道旋转与缩放
+      this.smoothOffsetY += (0 - this.smoothOffsetY) * (1 - Math.exp(-8 * dt));
+      const orbitDamp = 1 - Math.exp(-10 * dt);
+      this.orbit.yaw += (this.orbit.targetYaw - this.orbit.yaw) * orbitDamp;
+      this.orbit.pitch += (this.orbit.targetPitch - this.orbit.pitch) * orbitDamp;
+      this.orbit.dist += (this.orbit.targetDist - this.orbit.dist) * orbitDamp;
+
+      const cp = Math.cos(this.orbit.pitch);
+      this._desiredPos.set(
+        this.orbit.target.x + this.orbit.dist * Math.sin(this.orbit.yaw) * cp,
+        this.orbit.target.y + this.orbit.dist * Math.sin(this.orbit.pitch),
+        this.orbit.target.z + this.orbit.dist * Math.cos(this.orbit.yaw) * cp
+      );
+
+      this.camera.position.lerp(this._desiredPos, orbitDamp);
+      this._lookMatrix.lookAt(this.camera.position, this.orbit.target, new THREE.Vector3(0, 1, 0));
+      this._targetQuat.setFromRotationMatrix(this._lookMatrix);
+      this.camera.quaternion.slerp(this._targetQuat, orbitDamp);
+    } else {
+      // 垂直移轴构图：仅垂直偏移 -9.5%（水平偏移恒为 0！），确保空岛稳坐中下方、上半屏标题永不被遮挡且竖直建筑线条不畸变
+      const targetOffsetY = isMobile ? -0.07 : -0.095;
+      this.smoothOffsetY += (targetOffsetY - this.smoothOffsetY) * (1 - Math.exp(-8 * dt));
+
+      const u = cinematicProgressCurve(p);
+      // 核心：使用等弧长参数映射 getUtoTmapping(u)，保证全程镜头速度均匀且机位与视线关键帧 100% 同步！
+      const t = this.camPosCurve.getUtoTmapping(u);
+      this.camPosCurve.getPoint(t, this._desiredPos);
+      this.camLookCurve.getPoint(t, this._desiredLook);
+
+      if (isMobile) {
+        this._desiredPos.multiplyScalar(1.14);
+      } else {
+        // 极克制的光标微视差（不滚轮时轻微晃动鼠标也能感受立体景深）
+        this._desiredPos.x += this.smoothPointerX * 0.35;
+        this._desiredPos.y -= this.smoothPointerY * 0.22;
       }
 
-      const roll = this._sampleScalarCurve(this.rollKeyframes, p);
-      const fovBoost = this._sampleScalarCurve(this.fovBoostKeyframes, p) + clamp(speed * 8, 0, 4);
-      const nextFov = this.baseFov + fovBoost;
-      if (Math.abs(this.camera.fov - nextFov) > 0.05) {
+      const roll = this._sampleProfile(this.rollProfile, u);
+      const nextFov = this.baseFov + this._sampleProfile(this.fovProfile, u);
+      if (Math.abs(this.camera.fov - nextFov) > 0.04) {
         this.camera.fov += (nextFov - this.camera.fov) * (1 - Math.exp(-8 * dt));
         this.camera.updateProjectionMatrix();
       }
 
-      this.camera.position.copy(pos);
-      this._forward.subVectors(look, pos).normalize();
+      this._forward.subVectors(this._desiredLook, this._desiredPos).normalize();
       this._upVec.set(0, 1, 0).applyAxisAngle(this._forward, roll);
-      this.camera.up.copy(this._upVec);
-      this.camera.lookAt(look);
+      this._lookMatrix.lookAt(this._desiredPos, this._desiredLook, this._upVec);
+      this._targetQuat.setFromRotationMatrix(this._lookMatrix);
+
+      if (!this.camInitialized) {
+        this.camera.position.copy(this._desiredPos);
+        this.camera.quaternion.copy(this._targetQuat);
+        this.camInitialized = true;
+      } else {
+        // 三轴云台级四元数球面插值稳定（Quaternion Slerp），彻底根除一切甩头顿挫
+        const gimbalSmooth = 1 - Math.exp(-12 * dt);
+        this.camera.position.lerp(this._desiredPos, gimbalSmooth);
+        this.camera.quaternion.slerp(this._targetQuat, gimbalSmooth);
+      }
+    }
+
+    if (Math.abs(this.smoothOffsetY) > 0.001) {
+      this.camera.setViewOffset(w, h, 0, this.smoothOffsetY * h, w, h);
+    } else {
+      this.camera.clearViewOffset();
     }
 
     this.renderer.render(this.scene, this.camera);

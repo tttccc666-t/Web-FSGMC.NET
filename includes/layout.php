@@ -6,7 +6,7 @@ require_once __DIR__ . '/../src/PlayerAuth.php';
 
 PlayerAuth::bootSession();
 
-const FSGMC_ASSET_VER = '20261204v7';
+const FSGMC_ASSET_VER = '20261204v8';
 
 function e(string $text): string
 {
