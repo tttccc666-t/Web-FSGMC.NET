@@ -1,9 +1,9 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 
 /**
- * 程序化 16x16 Minecraft 像素方块材质生成器
- * 参考 MinecraftSchematicEditor 的像素锐利渲染理念（NearestFilter + 确定性噪点 + 面朝向质感）
- * 零外部贴图依赖，确保国内外访问均瞬时加载且风格高度统一。
+ * 纯哑光（Matte Lambertian）16x16 原版风像素纹理生成器
+ * 彻底移除金属高光反射（告别塑料积木感），配合 scene.js 的 4 角顶点环境光遮蔽（AO）与朝向明暗烘焙，
+ * 还原纯正厚重的 Minecraft 方块体积感。
  */
 
 function mulberry32(seed) {
@@ -17,8 +17,7 @@ function mulberry32(seed) {
   };
 }
 
-function makePixelTexture(seed, painter, opts = {}) {
-  const size = opts.size || 16;
+function makePixelTexture(seed, painter, size = 16) {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -47,71 +46,69 @@ function fillNoise(ctx, size, rng, palette) {
 export function createBlockMaterials() {
   const tex = {};
 
-  // --- 基础地形方块 ---
-  tex.grass_top = makePixelTexture(101, (ctx, s, rng) => {
-    fillNoise(ctx, s, rng, ['#5ea83c', '#6ab845', '#529934', '#72c24c', '#5ca33b']);
+  // 温润原版色调（沉稳低饱和自然色系）
+  tex.grass_top = makePixelTexture(201, (ctx, s, rng) => {
+    fillNoise(ctx, s, rng, ['#5d9b42', '#65a649', '#548e3b', '#6cb04f', '#59953f']);
   });
 
-  tex.dirt = makePixelTexture(102, (ctx, s, rng) => {
-    fillNoise(ctx, s, rng, ['#845b3c', '#7a5235', '#916645', '#6e492e', '#8b6040']);
-    for (let i = 0; i < 14; i++) {
-      ctx.fillStyle = rng() > 0.5 ? '#5b3c25' : '#a07554';
+  tex.dirt = makePixelTexture(202, (ctx, s, rng) => {
+    fillNoise(ctx, s, rng, ['#79553a', '#704d34', '#835d41', '#67462e', '#7d583d']);
+    for (let i = 0; i < 12; i++) {
+      ctx.fillStyle = rng() > 0.5 ? '#573a25' : '#946c4d';
       ctx.fillRect(Math.floor(rng() * s), Math.floor(rng() * s), 1, 1);
     }
   });
 
-  tex.grass_side = makePixelTexture(103, (ctx, s, rng) => {
-    fillNoise(ctx, s, rng, ['#845b3c', '#7a5235', '#916645', '#6e492e']);
-    const greens = ['#5ea83c', '#6ab845', '#529934', '#72c24c'];
+  tex.grass_side = makePixelTexture(203, (ctx, s, rng) => {
+    fillNoise(ctx, s, rng, ['#79553a', '#704d34', '#835d41', '#67462e']);
+    const greens = ['#5d9b42', '#65a649', '#548e3b', '#6cb04f'];
     for (let x = 0; x < s; x++) {
-      const drop = 2 + Math.floor(rng() * 3) + (x % 3 === 0 ? 1 : 0);
+      const drop = 2 + Math.floor(rng() * 3) + (x % 4 === 0 ? 1 : 0);
       for (let y = 0; y < drop; y++) {
         ctx.fillStyle = greens[Math.floor(rng() * greens.length)];
         ctx.fillRect(x, y, 1, 1);
       }
-      ctx.fillStyle = '#477f2b';
+      ctx.fillStyle = '#43732c';
       ctx.fillRect(x, drop, 1, 1);
     }
   });
 
-  tex.stone = makePixelTexture(104, (ctx, s, rng) => {
-    fillNoise(ctx, s, rng, ['#7d8287', '#868b90', '#73787d', '#8e9398', '#6c7176']);
-    for (let i = 0; i < 10; i++) {
-      ctx.fillStyle = '#60656a';
+  tex.stone = makePixelTexture(204, (ctx, s, rng) => {
+    fillNoise(ctx, s, rng, ['#7a7d80', '#828588', '#717477', '#898c8f', '#6b6e71']);
+    for (let i = 0; i < 12; i++) {
+      ctx.fillStyle = '#5e6164';
       ctx.fillRect(Math.floor(rng() * (s - 2)), Math.floor(rng() * s), 2, 1);
     }
   });
 
-  tex.cobblestone = makePixelTexture(105, (ctx, s, rng) => {
-    ctx.fillStyle = '#505459';
+  tex.cobblestone = makePixelTexture(205, (ctx, s, rng) => {
+    ctx.fillStyle = '#4c4f52';
     ctx.fillRect(0, 0, s, s);
     const stones = [
       [1, 1, 6, 4], [8, 1, 7, 5], [1, 6, 5, 4], [7, 7, 4, 4],
-      [12, 7, 3, 4], [1, 11, 7, 4], [9, 12, 6, 3]
+      [12, 7, 3, 4], [1, 11, 7, 4], [9, 12, 6, 3],
     ];
-    const shades = ['#82878c', '#74797e', '#91969b', '#696e73'];
+    const shades = ['#7d8084', '#707377', '#8a8d91', '#66696d'];
     for (const [bx, by, bw, bh] of stones) {
-      const base = shades[Math.floor(rng() * shades.length)];
-      ctx.fillStyle = base;
+      ctx.fillStyle = shades[Math.floor(rng() * shades.length)];
       ctx.fillRect(bx, by, bw, bh);
-      ctx.fillStyle = '#9ca1a6';
+      ctx.fillStyle = '#96999d';
       ctx.fillRect(bx, by, bw, 1);
-      ctx.fillStyle = '#5c6166';
+      ctx.fillStyle = '#585b5f';
       ctx.fillRect(bx, by + bh - 1, bw, 1);
     }
   });
 
-  tex.sand = makePixelTexture(106, (ctx, s, rng) => {
-    fillNoise(ctx, s, rng, ['#dfd29f', '#d7c891', '#e6daa8', '#cebe85', '#e2d6a3']);
+  tex.sand = makePixelTexture(206, (ctx, s, rng) => {
+    fillNoise(ctx, s, rng, ['#dbd0a1', '#d3c796', '#e2d7a9', '#cabd8c']);
   });
 
-  tex.bedrock = makePixelTexture(107, (ctx, s, rng) => {
-    fillNoise(ctx, s, rng, ['#2d3034', '#3f4349', '#1d1f22', '#52575e', '#26292d']);
+  tex.bedrock = makePixelTexture(207, (ctx, s, rng) => {
+    fillNoise(ctx, s, rng, ['#323437', '#43464a', '#232528', '#54585d']);
   });
 
-  // --- 木材与树叶 ---
-  tex.oak_log_side = makePixelTexture(108, (ctx, s, rng) => {
-    const cols = ['#6d5233', '#5c4327', '#785c3a', '#4f3920', '#674d30'];
+  tex.oak_log_side = makePixelTexture(208, (ctx, s, rng) => {
+    const cols = ['#675032', '#584227', '#725939', '#4c3820'];
     for (let x = 0; x < s; x++) {
       const base = cols[x % cols.length];
       for (let y = 0; y < s; y++) {
@@ -121,31 +118,31 @@ export function createBlockMaterials() {
     }
   });
 
-  tex.oak_log_top = makePixelTexture(109, (ctx, s, rng) => {
-    ctx.fillStyle = '#5e4428';
+  tex.oak_log_top = makePixelTexture(209, (ctx, s) => {
+    ctx.fillStyle = '#584227';
     ctx.fillRect(0, 0, s, s);
-    const rings = ['#b5925d', '#9f7d4b', '#c19e68', '#8b6a3c', '#b79560', '#7e5f35'];
+    const rings = ['#af8e5b', '#9a7a4a', '#ba9965', '#87683c', '#b2915e', '#7a5d35'];
     for (let r = 1; r <= 6; r++) {
       ctx.fillStyle = rings[r - 1];
       ctx.fillRect(r, r, s - r * 2, s - r * 2);
     }
   });
 
-  tex.oak_leaves = makePixelTexture(110, (ctx, s, rng) => {
-    const greens = ['#3f7f29', '#4f9634', '#336b20', '#5ba43d', '#458a2d'];
+  tex.oak_leaves = makePixelTexture(210, (ctx, s, rng) => {
+    const greens = ['#3f782b', '#4b8c34', '#346622', '#55993c', '#44812f'];
     for (let y = 0; y < s; y++) {
       for (let x = 0; x < s; x++) {
         const edge = x === 0 || y === 0 || x === s - 1 || y === s - 1;
-        if (rng() < (edge ? 0.24 : 0.14)) continue; // 透明镂空
+        if (rng() < (edge ? 0.22 : 0.12)) continue;
         ctx.fillStyle = greens[Math.floor(rng() * greens.length)];
         ctx.fillRect(x, y, 1, 1);
       }
     }
   });
 
-  tex.oak_planks = makePixelTexture(111, (ctx, s, rng) => {
-    fillNoise(ctx, s, rng, ['#b18c54', '#a7824b', '#ba955d', '#9d7944']);
-    ctx.fillStyle = '#7b5d33';
+  tex.oak_planks = makePixelTexture(211, (ctx, s, rng) => {
+    fillNoise(ctx, s, rng, ['#ab8752', '#a17e4a', '#b4905a', '#977543']);
+    ctx.fillStyle = '#785b33';
     for (let y = 0; y < s; y += 4) ctx.fillRect(0, y, s, 1);
     ctx.fillRect(5, 0, 1, 4);
     ctx.fillRect(11, 4, 1, 4);
@@ -153,10 +150,9 @@ export function createBlockMaterials() {
     ctx.fillRect(12, 12, 1, 4);
   });
 
-  // --- 初始岛屿细节方块 ---
-  tex.chest_side = makePixelTexture(112, (ctx, s, rng) => {
-    fillNoise(ctx, s, rng, ['#a67432', '#9b6b2c', '#b17e39']);
-    ctx.fillStyle = '#4e3516';
+  tex.chest_side = makePixelTexture(212, (ctx, s, rng) => {
+    fillNoise(ctx, s, rng, ['#9e6f31', '#93662b', '#a87838']);
+    ctx.fillStyle = '#4a3215';
     ctx.fillRect(0, 0, s, 1);
     ctx.fillRect(0, s - 1, s, 1);
     ctx.fillRect(0, 0, 1, s);
@@ -164,94 +160,60 @@ export function createBlockMaterials() {
     ctx.fillRect(0, 5, s, 1);
   });
 
-  tex.chest_front = makePixelTexture(113, (ctx, s, rng) => {
-    fillNoise(ctx, s, rng, ['#a67432', '#9b6b2c', '#b17e39']);
-    ctx.fillStyle = '#4e3516';
+  tex.chest_front = makePixelTexture(213, (ctx, s, rng) => {
+    fillNoise(ctx, s, rng, ['#9e6f31', '#93662b', '#a87838']);
+    ctx.fillStyle = '#4a3215';
     ctx.fillRect(0, 0, s, 1);
     ctx.fillRect(0, s - 1, s, 1);
     ctx.fillRect(0, 0, 1, s);
     ctx.fillRect(s - 1, 0, 1, s);
     ctx.fillRect(0, 5, s, 1);
-    // 锁扣
-    ctx.fillStyle = '#e5c158';
+    ctx.fillStyle = '#dfb954';
     ctx.fillRect(7, 4, 2, 4);
-    ctx.fillStyle = '#9a7b24';
-    ctx.fillRect(7, 7, 2, 1);
   });
 
-  tex.cobweb = makePixelTexture(114, (ctx, s) => {
+  tex.cobweb = makePixelTexture(214, (ctx, s) => {
     ctx.clearRect(0, 0, s, s);
-    ctx.fillStyle = 'rgba(235, 244, 250, 0.85)';
+    ctx.fillStyle = 'rgba(232, 238, 244, 0.85)';
     for (let i = 0; i < s; i++) {
       ctx.fillRect(i, i, 1, 1);
       ctx.fillRect(s - 1 - i, i, 1, 1);
-      if (i % 3 === 0) {
-        ctx.fillRect(i, Math.floor(s / 2), 1, 1);
-        ctx.fillRect(Math.floor(s / 2), i, 1, 1);
-      }
-    }
-    ctx.fillStyle = 'rgba(215, 228, 240, 0.55)';
-    for (let r = 3; r <= 6; r += 3) {
-      for (let i = r; i < s - r; i++) {
-        ctx.fillRect(i, r, 1, 1);
-        ctx.fillRect(i, s - 1 - r, 1, 1);
-        ctx.fillRect(r, i, 1, 1);
-        ctx.fillRect(s - 1 - r, i, 1, 1);
-      }
     }
   });
 
-  // --- 农耕与生存方块 ---
-  tex.farmland_top = makePixelTexture(115, (ctx, s, rng) => {
+  tex.farmland_top = makePixelTexture(215, (ctx, s, rng) => {
     for (let y = 0; y < s; y++) {
       const dark = y % 3 === 0;
       for (let x = 0; x < s; x++) {
-        ctx.fillStyle = dark
-          ? (rng() > 0.5 ? '#3d2514' : '#4a2e1a')
-          : (rng() > 0.5 ? '#644026' : '#583720');
+        ctx.fillStyle = dark ? '#3e2615' : (rng() > 0.5 ? '#5e3c24' : '#53351f');
         ctx.fillRect(x, y, 1, 1);
       }
     }
   });
 
-  tex.wheat = makePixelTexture(116, (ctx, s, rng) => {
+  tex.wheat = makePixelTexture(216, (ctx, s, rng) => {
     ctx.clearRect(0, 0, s, s);
-    const cols = [2, 5, 8, 11, 13];
-    for (const cx of cols) {
+    for (const cx of [2, 5, 8, 11, 13]) {
       const h = 10 + Math.floor(rng() * 5);
       for (let y = s - 1; y >= s - h; y--) {
         const isHead = y < s - h + 4;
-        ctx.fillStyle = isHead
-          ? (rng() > 0.4 ? '#eab308' : '#facc15')
-          : (rng() > 0.4 ? '#84a93c' : '#a3b948');
+        ctx.fillStyle = isHead ? '#e0ab26' : '#859e3c';
         ctx.fillRect(cx, y, 1, 1);
-        if (isHead && rng() > 0.45 && cx + 1 < s) {
-          ctx.fillStyle = '#fde047';
-          ctx.fillRect(cx + 1, y, 1, 1);
-        }
       }
     }
   });
 
-  tex.water = makePixelTexture(117, (ctx, s, rng) => {
-    fillNoise(ctx, s, rng, ['#1e6fd9', '#257de8', '#1a64c7', '#328df2']);
-    ctx.fillStyle = 'rgba(186, 230, 253, 0.35)';
-    for (let i = 0; i < 6; i++) {
-      ctx.fillRect(Math.floor(rng() * (s - 3)), Math.floor(rng() * s), 3, 1);
-    }
+  tex.water = makePixelTexture(217, (ctx, s, rng) => {
+    fillNoise(ctx, s, rng, ['#2b6cb0', '#3176be', '#26619e']);
   });
 
-  tex.lava = makePixelTexture(118, (ctx, s, rng) => {
-    fillNoise(ctx, s, rng, ['#ea580c', '#f97316', '#dc2626', '#fb923c', '#facc15']);
-    for (let i = 0; i < 8; i++) {
-      ctx.fillStyle = '#fef08a';
-      ctx.fillRect(Math.floor(rng() * (s - 2)), Math.floor(rng() * s), 2, 1);
-    }
+  tex.lava = makePixelTexture(218, (ctx, s, rng) => {
+    fillNoise(ctx, s, rng, ['#dd5b16', '#ea6b1f', '#c94912', '#f3922b']);
   });
 
-  tex.crafting_top = makePixelTexture(119, (ctx, s, rng) => {
-    fillNoise(ctx, s, rng, ['#b18c54', '#a7824b']);
-    ctx.fillStyle = '#5b3f1e';
+  tex.crafting_top = makePixelTexture(219, (ctx, s, rng) => {
+    fillNoise(ctx, s, rng, ['#ab8752', '#a17e4a']);
+    ctx.fillStyle = '#573d1e';
     ctx.fillRect(0, 0, s, 1);
     ctx.fillRect(0, s - 1, s, 1);
     ctx.fillRect(0, 0, 1, s);
@@ -262,31 +224,27 @@ export function createBlockMaterials() {
     ctx.fillRect(1, 10, s - 2, 1);
   });
 
-  tex.crafting_side = makePixelTexture(120, (ctx, s, rng) => {
-    fillNoise(ctx, s, rng, ['#9c7642', '#a8824c', '#8e6937']);
-    ctx.fillStyle = '#4e3518';
+  tex.crafting_side = makePixelTexture(220, (ctx, s, rng) => {
+    fillNoise(ctx, s, rng, ['#967240', '#a27d49']);
+    ctx.fillStyle = '#4a3217';
     ctx.fillRect(0, 0, s, 2);
-    ctx.fillStyle = '#cbd5e1';
+    ctx.fillStyle = '#b8c2cc';
     ctx.fillRect(3, 5, 3, 5);
     ctx.fillRect(10, 4, 2, 6);
   });
 
-  tex.furnace_front = makePixelTexture(121, (ctx, s, rng) => {
-    fillNoise(ctx, s, rng, ['#7b8085', '#70757a', '#868b90']);
-    ctx.fillStyle = '#3f4347';
+  tex.furnace_front = makePixelTexture(221, (ctx, s, rng) => {
+    fillNoise(ctx, s, rng, ['#787b7f', '#6e7175']);
+    ctx.fillStyle = '#3c3f42';
     ctx.fillRect(3, 2, 10, 4);
     ctx.fillRect(3, 9, 10, 5);
-    // 炉膛火光
-    ctx.fillStyle = '#f97316';
+    ctx.fillStyle = '#eb6b22';
     ctx.fillRect(4, 11, 8, 3);
-    ctx.fillStyle = '#fde047';
-    ctx.fillRect(6, 12, 4, 2);
   });
 
-  // --- 建筑与工业方块 ---
-  tex.stone_bricks = makePixelTexture(122, (ctx, s, rng) => {
-    fillNoise(ctx, s, rng, ['#81868c', '#797e84', '#8b9096', '#72777d']);
-    ctx.fillStyle = '#53585e';
+  tex.stone_bricks = makePixelTexture(222, (ctx, s, rng) => {
+    fillNoise(ctx, s, rng, ['#7d8084', '#75787c', '#86898d']);
+    ctx.fillStyle = '#515458';
     ctx.fillRect(0, 0, s, 1);
     ctx.fillRect(0, 8, s, 1);
     ctx.fillRect(7, 0, 1, 8);
@@ -295,310 +253,230 @@ export function createBlockMaterials() {
     ctx.fillRect(11, 8, 1, 8);
   });
 
-  tex.deepslate_bricks = makePixelTexture(123, (ctx, s, rng) => {
-    fillNoise(ctx, s, rng, ['#3b424c', '#333942', '#444c57', '#2c323a']);
-    ctx.fillStyle = '#1e2329';
+  tex.deepslate_bricks = makePixelTexture(223, (ctx, s, rng) => {
+    fillNoise(ctx, s, rng, ['#3a3e44', '#33373d', '#43484f']);
+    ctx.fillStyle = '#202327';
     ctx.fillRect(0, 0, s, 1);
     ctx.fillRect(0, 8, s, 1);
     ctx.fillRect(7, 0, 1, 8);
     ctx.fillRect(15, 0, 1, 8);
     ctx.fillRect(3, 8, 1, 8);
     ctx.fillRect(11, 8, 1, 8);
-    ctx.fillStyle = '#4e5866';
-    ctx.fillRect(1, 1, 6, 1);
-    ctx.fillRect(4, 9, 7, 1);
   });
 
-  tex.smooth_stone = makePixelTexture(124, (ctx, s, rng) => {
-    fillNoise(ctx, s, rng, ['#9ba1a8', '#a3a9b0', '#92989f']);
-    ctx.fillStyle = '#7a8087';
+  tex.smooth_stone = makePixelTexture(224, (ctx, s, rng) => {
+    fillNoise(ctx, s, rng, ['#999ca0', '#a1a4a8', '#909397']);
+    ctx.fillStyle = '#75787c';
     ctx.fillRect(0, 0, s, 1);
     ctx.fillRect(0, s - 1, s, 1);
     ctx.fillRect(0, 0, 1, s);
     ctx.fillRect(s - 1, 0, 1, s);
   });
 
-  tex.quartz_block = makePixelTexture(125, (ctx, s, rng) => {
-    fillNoise(ctx, s, rng, ['#eae6de', '#e3dfd6', '#f2eee6', '#dcd7cd']);
-    ctx.fillStyle = '#cfc9be';
+  tex.quartz_block = makePixelTexture(225, (ctx, s, rng) => {
+    fillNoise(ctx, s, rng, ['#e6e2da', '#dfdbd2', '#ede9e2']);
+    ctx.fillStyle = '#cbc6bc';
     ctx.fillRect(0, 0, s, 1);
     ctx.fillRect(0, s - 1, s, 1);
     ctx.fillRect(0, 0, 1, s);
     ctx.fillRect(s - 1, 0, 1, s);
   });
 
-  tex.iron_block = makePixelTexture(126, (ctx, s, rng) => {
-    fillNoise(ctx, s, rng, ['#d5dbe1', '#cbd2d9', '#e0e6ec']);
-    ctx.fillStyle = '#9aa3ad';
+  tex.iron_block = makePixelTexture(226, (ctx, s, rng) => {
+    fillNoise(ctx, s, rng, ['#d0d4d8', '#c7cbcf', '#d9dde1']);
+    ctx.fillStyle = '#9aa0a6';
     ctx.fillRect(0, 0, s, 1);
     ctx.fillRect(0, s - 1, s, 1);
     ctx.fillRect(0, 0, 1, s);
     ctx.fillRect(s - 1, 0, 1, s);
-    ctx.fillStyle = '#eef2f6';
-    ctx.fillRect(2, 2, s - 4, 1);
   });
 
-  tex.emerald_block = makePixelTexture(127, (ctx, s) => {
-    ctx.fillStyle = '#10b981';
+  tex.emerald_block = makePixelTexture(227, (ctx, s) => {
+    ctx.fillStyle = '#1f9d6b';
     ctx.fillRect(0, 0, s, s);
-    ctx.fillStyle = '#059669';
+    ctx.fillStyle = '#157a52';
     ctx.fillRect(0, 0, s, 2);
     ctx.fillRect(0, s - 2, s, 2);
     ctx.fillRect(0, 0, 2, s);
     ctx.fillRect(s - 2, 0, 2, s);
-    ctx.fillStyle = '#34d399';
+    ctx.fillStyle = '#34b882';
     ctx.fillRect(2, 2, s - 4, s - 4);
-    ctx.fillStyle = '#a7f3d0';
-    ctx.fillRect(4, 4, 5, 2);
-    ctx.fillRect(4, 4, 2, 5);
-    ctx.fillStyle = '#047857';
-    ctx.fillRect(6, 10, 6, 2);
-    ctx.fillRect(10, 6, 2, 6);
+    ctx.fillStyle = '#8ce0b9';
+    ctx.fillRect(4, 4, 4, 2);
+    ctx.fillRect(4, 4, 2, 4);
   });
 
-  tex.obsidian = makePixelTexture(128, (ctx, s, rng) => {
-    fillNoise(ctx, s, rng, ['#14111e', '#1c172b', '#0f0c18', '#2a2142', '#171324']);
-    for (let i = 0; i < 8; i++) {
-      ctx.fillStyle = '#4c387a';
-      ctx.fillRect(Math.floor(rng() * s), Math.floor(rng() * s), 1, 1);
-    }
+  tex.obsidian = makePixelTexture(228, (ctx, s, rng) => {
+    fillNoise(ctx, s, rng, ['#1b1824', '#221e2e', '#15121c', '#2d263d']);
   });
 
-  tex.lime_glass = makePixelTexture(129, (ctx, s) => {
-    ctx.fillStyle = 'rgba(52, 211, 153, 0.24)';
+  tex.lime_glass = makePixelTexture(229, (ctx, s) => {
+    ctx.fillStyle = 'rgba(74, 185, 138, 0.22)';
     ctx.fillRect(0, 0, s, s);
-    ctx.fillStyle = 'rgba(110, 231, 183, 0.72)';
+    ctx.fillStyle = 'rgba(134, 224, 184, 0.58)';
     ctx.fillRect(0, 0, s, 1);
     ctx.fillRect(0, s - 1, s, 1);
     ctx.fillRect(0, 0, 1, s);
     ctx.fillRect(s - 1, 0, 1, s);
-    ctx.fillStyle = 'rgba(209, 250, 229, 0.65)';
-    ctx.fillRect(2, 2, 3, 1);
-    ctx.fillRect(2, 3, 1, 2);
   });
 
-  // --- 粘液科技 (Slimefun) 专属机器与能源纹理 ---
-  tex.sf_solar_top = makePixelTexture(130, (ctx, s) => {
-    ctx.fillStyle = '#1e293b';
+  tex.sf_solar_top = makePixelTexture(230, (ctx, s) => {
+    ctx.fillStyle = '#242b35';
     ctx.fillRect(0, 0, s, s);
-    ctx.fillStyle = '#0f2942';
+    ctx.fillStyle = '#19354f';
     ctx.fillRect(1, 1, 14, 14);
-    ctx.fillStyle = '#144468';
+    ctx.fillStyle = '#234b6e';
     for (let y = 2; y < 14; y += 3) {
-      for (let x = 2; x < 14; x += 3) {
-        ctx.fillRect(x, y, 2, 2);
-      }
+      for (let x = 2; x < 14; x += 3) ctx.fillRect(x, y, 2, 2);
     }
-    ctx.fillStyle = '#34d399';
+    ctx.fillStyle = '#52b788';
     ctx.fillRect(1, 7, 14, 1);
     ctx.fillRect(7, 1, 1, 14);
   });
 
-  tex.sf_machine_front = makePixelTexture(131, (ctx, s, rng) => {
-    fillNoise(ctx, s, rng, ['#525b66', '#48505a', '#5d6673']);
-    ctx.fillStyle = '#262c34';
+  tex.sf_machine_front = makePixelTexture(231, (ctx, s, rng) => {
+    fillNoise(ctx, s, rng, ['#555b62', '#4c5259']);
+    ctx.fillStyle = '#2d3238';
     ctx.fillRect(0, 0, s, 1);
     ctx.fillRect(0, s - 1, s, 1);
-    ctx.fillRect(0, 0, 1, s);
-    ctx.fillRect(s - 1, 0, 1, s);
-    // 机器核心窗口与散热格栅
-    ctx.fillStyle = '#161b22';
     ctx.fillRect(3, 3, 10, 6);
-    ctx.fillStyle = '#34d399';
+    ctx.fillStyle = '#40b883';
     ctx.fillRect(5, 5, 6, 2);
-    ctx.fillStyle = '#a3e635';
-    ctx.fillRect(4, 11, 2, 2);
-    ctx.fillStyle = '#1f2937';
-    ctx.fillRect(8, 11, 5, 2);
   });
 
-  tex.sf_capacitor = makePixelTexture(132, (ctx, s) => {
-    ctx.fillStyle = '#27303a';
+  tex.sf_capacitor = makePixelTexture(232, (ctx, s) => {
+    ctx.fillStyle = '#2f353d';
     ctx.fillRect(0, 0, s, s);
-    ctx.fillStyle = '#141a21';
+    ctx.fillStyle = '#1d2228';
     ctx.fillRect(2, 2, 12, 12);
-    // 绿色粘液能量柱
-    ctx.fillStyle = '#10b981';
-    ctx.fillRect(4, 3, 8, 10);
-    ctx.fillStyle = '#4ade80';
-    ctx.fillRect(5, 4, 6, 8);
-    ctx.fillStyle = '#bef264';
-    ctx.fillRect(6, 5, 4, 4);
+    ctx.fillStyle = '#2ea874';
+    ctx.fillRect(5, 3, 6, 10);
+    ctx.fillStyle = '#74d8a8';
+    ctx.fillRect(6, 4, 4, 6);
   });
 
-  tex.sf_cargo = makePixelTexture(133, (ctx, s) => {
-    ctx.fillStyle = '#1e2630';
+  tex.sf_cargo = makePixelTexture(233, (ctx, s) => {
+    ctx.fillStyle = '#292f36';
     ctx.fillRect(0, 0, s, s);
-    ctx.fillStyle = '#34d399';
-    ctx.fillRect(3, 3, 10, 10);
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(5, 5, 6, 6);
-    ctx.fillStyle = '#a3e635';
+    ctx.fillStyle = '#3ab882';
+    ctx.fillRect(4, 4, 8, 8);
+  });
+
+  tex.sf_reactor = makePixelTexture(234, (ctx, s) => {
+    ctx.fillStyle = '#262c33';
+    ctx.fillRect(0, 0, s, s);
+    ctx.fillStyle = '#181d22';
+    ctx.fillRect(2, 2, 12, 12);
+    ctx.fillStyle = '#2ca673';
+    ctx.fillRect(4, 4, 8, 8);
+    ctx.fillStyle = '#a7f3d0';
     ctx.fillRect(6, 6, 4, 4);
   });
 
-  tex.sf_reactor = makePixelTexture(134, (ctx, s) => {
-    ctx.fillStyle = '#1c242d';
+  tex.beacon = makePixelTexture(235, (ctx, s) => {
+    ctx.fillStyle = 'rgba(200, 245, 232, 0.6)';
     ctx.fillRect(0, 0, s, s);
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(2, 2, 12, 12);
-    ctx.fillStyle = '#059669';
+    ctx.fillStyle = '#48c796';
     ctx.fillRect(3, 3, 10, 10);
-    ctx.fillStyle = '#34d399';
-    ctx.fillRect(5, 5, 6, 6);
-    ctx.fillStyle = '#d9f99d';
-    ctx.fillRect(6, 6, 4, 4);
-  });
-
-  tex.beacon = makePixelTexture(135, (ctx, s) => {
-    ctx.fillStyle = 'rgba(207, 250, 254, 0.55)';
-    ctx.fillRect(0, 0, s, s);
-    ctx.fillStyle = '#0e7490';
-    ctx.fillRect(0, 0, s, 1);
-    ctx.fillRect(0, s - 1, s, 1);
-    ctx.fillRect(0, 0, 1, s);
-    ctx.fillRect(s - 1, 0, 1, s);
-    ctx.fillStyle = '#34d399';
-    ctx.fillRect(3, 3, 10, 10);
-    ctx.fillStyle = '#ecfeff';
+    ctx.fillStyle = '#ecfdf5';
     ctx.fillRect(5, 5, 6, 6);
   });
 
-  const std = (map, extra = {}) =>
-    new THREE.MeshStandardMaterial({
+  /**
+   * 关键：全部使用纯哑光 MeshLambertMaterial + vertexColors: true
+   * 零高光反射，彻底根除塑料玩具感，让烘焙在顶点上的 4 角 AO 与面朝向明暗自然显现！
+   */
+  const lambert = (map, extra = {}) =>
+    new THREE.MeshLambertMaterial({
       map,
-      roughness: 0.88,
-      metalness: 0.04,
+      vertexColors: true,
       ...extra,
     });
 
-  // 6 面顺序：+X(east), -X(west), +Y(up), -Y(down), +Z(south), -Z(north)
-  const grassSide = std(tex.grass_side);
-  const oakSide = std(tex.oak_log_side);
-  const oakTop = std(tex.oak_log_top);
-  const chestSide = std(tex.chest_side);
-  const chestFront = std(tex.chest_front);
-  const craftSide = std(tex.crafting_side);
-  const stoneMat = std(tex.stone);
-  const furnaceFront = std(tex.furnace_front, { emissive: new THREE.Color('#ea580c'), emissiveIntensity: 0.35 });
-  const machineSide = std(tex.deepslate_bricks, { roughness: 0.65, metalness: 0.25 });
-  const machineFront = std(tex.sf_machine_front, {
-    roughness: 0.55,
-    metalness: 0.28,
-    emissive: new THREE.Color('#10b981'),
-    emissiveIntensity: 0.25,
-  });
+  const plainLambert = (map, extra = {}) =>
+    new THREE.MeshLambertMaterial({
+      map,
+      ...extra,
+    });
+
+  const grassSide = lambert(tex.grass_side);
+  const oakSide = lambert(tex.oak_log_side);
+  const oakTop = lambert(tex.oak_log_top);
+  const chestSide = plainLambert(tex.chest_side);
+  const chestFront = plainLambert(tex.chest_front);
+  const craftSide = lambert(tex.crafting_side);
+  const stoneMat = lambert(tex.stone);
+  const furnaceFront = lambert(tex.furnace_front, { emissive: new THREE.Color('#c2410c'), emissiveIntensity: 0.35 });
+  const machineSide = lambert(tex.deepslate_bricks);
+  const machineFront = lambert(tex.sf_machine_front, { emissive: new THREE.Color('#10b981'), emissiveIntensity: 0.18 });
 
   return {
-    grass_block: [grassSide, grassSide, std(tex.grass_top), std(tex.dirt), grassSide, grassSide],
-    dirt: std(tex.dirt),
+    grass_block: [grassSide, grassSide, lambert(tex.grass_top), lambert(tex.dirt), grassSide, grassSide],
+    dirt: lambert(tex.dirt),
     stone: stoneMat,
-    cobblestone: std(tex.cobblestone),
-    sand: std(tex.sand, { roughness: 0.94 }),
-    bedrock: std(tex.bedrock, { roughness: 0.95 }),
+    cobblestone: lambert(tex.cobblestone),
+    sand: lambert(tex.sand),
+    bedrock: lambert(tex.bedrock),
     oak_log: [oakSide, oakSide, oakTop, oakTop, oakSide, oakSide],
-    oak_leaves: new THREE.MeshStandardMaterial({
+    oak_leaves: new THREE.MeshLambertMaterial({
       map: tex.oak_leaves,
+      vertexColors: true,
       alphaTest: 0.45,
       side: THREE.DoubleSide,
-      roughness: 0.86,
     }),
-    oak_planks: std(tex.oak_planks),
+    oak_planks: lambert(tex.oak_planks),
     chest: [chestSide, chestSide, chestSide, chestSide, chestFront, chestSide],
-    cobweb: new THREE.MeshStandardMaterial({
+    cobweb: new THREE.MeshLambertMaterial({
       map: tex.cobweb,
       transparent: true,
       alphaTest: 0.15,
       side: THREE.DoubleSide,
       depthWrite: false,
-      roughness: 1,
     }),
-    oak_sign: std(tex.oak_planks),
-    torch_stick: new THREE.MeshStandardMaterial({ color: '#7c5329', roughness: 0.9 }),
-    torch_flame: new THREE.MeshStandardMaterial({
-      color: '#fde047',
-      emissive: new THREE.Color('#f97316'),
-      emissiveIntensity: 2.2,
-      roughness: 0.2,
-    }),
-    farmland: [std(tex.dirt), std(tex.dirt), std(tex.farmland_top), std(tex.dirt), std(tex.dirt), std(tex.dirt)],
-    wheat: new THREE.MeshStandardMaterial({
+    oak_sign: plainLambert(tex.oak_planks),
+    torch_stick: new THREE.MeshLambertMaterial({ color: '#78512a' }),
+    torch_flame: new THREE.MeshBasicMaterial({ color: '#fde047' }),
+    farmland: [lambert(tex.dirt), lambert(tex.dirt), lambert(tex.farmland_top), lambert(tex.dirt), lambert(tex.dirt), lambert(tex.dirt)],
+    wheat: new THREE.MeshLambertMaterial({
       map: tex.wheat,
       alphaTest: 0.35,
       side: THREE.DoubleSide,
-      roughness: 0.85,
     }),
-    water: new THREE.MeshStandardMaterial({
+    water: new THREE.MeshLambertMaterial({
       map: tex.water,
       transparent: true,
-      opacity: 0.78,
-      roughness: 0.18,
-      metalness: 0.1,
+      opacity: 0.76,
     }),
-    lava: new THREE.MeshStandardMaterial({
-      map: tex.lava,
-      emissive: new THREE.Color('#f97316'),
-      emissiveIntensity: 1.15,
-      roughness: 0.4,
-    }),
-    crafting_table: [craftSide, craftSide, std(tex.crafting_top), std(tex.oak_planks), craftSide, craftSide],
+    lava: new THREE.MeshBasicMaterial({ map: tex.lava }),
+    crafting_table: [craftSide, craftSide, lambert(tex.crafting_top), lambert(tex.oak_planks), craftSide, craftSide],
     furnace: [stoneMat, stoneMat, stoneMat, stoneMat, furnaceFront, stoneMat],
-    lantern_body: new THREE.MeshStandardMaterial({
-      color: '#fef08a',
-      emissive: new THREE.Color('#f59e0b'),
-      emissiveIntensity: 1.85,
-      roughness: 0.25,
-    }),
-    lantern_iron: new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.5, metalness: 0.6 }),
-    stone_bricks: std(tex.stone_bricks),
-    deepslate_bricks: std(tex.deepslate_bricks, { roughness: 0.78, metalness: 0.12 }),
-    smooth_stone: std(tex.smooth_stone, { roughness: 0.72 }),
-    quartz_block: std(tex.quartz_block, { roughness: 0.58, metalness: 0.06 }),
-    iron_block: std(tex.iron_block, { roughness: 0.38, metalness: 0.52 }),
-    emerald_block: std(tex.emerald_block, {
-      roughness: 0.28,
-      metalness: 0.2,
-      emissive: new THREE.Color('#059669'),
-      emissiveIntensity: 0.35,
-    }),
-    obsidian: std(tex.obsidian, { roughness: 0.5, metalness: 0.25 }),
-    lime_glass: new THREE.MeshStandardMaterial({
+    lantern_body: new THREE.MeshBasicMaterial({ color: '#fde68a' }),
+    lantern_iron: new THREE.MeshLambertMaterial({ color: '#374151' }),
+    stone_bricks: lambert(tex.stone_bricks),
+    deepslate_bricks: lambert(tex.deepslate_bricks),
+    smooth_stone: lambert(tex.smooth_stone),
+    quartz_block: lambert(tex.quartz_block),
+    iron_block: lambert(tex.iron_block),
+    emerald_block: lambert(tex.emerald_block),
+    obsidian: lambert(tex.obsidian),
+    lime_glass: new THREE.MeshLambertMaterial({
       map: tex.lime_glass,
       transparent: true,
-      opacity: 0.68,
-      roughness: 0.12,
-      metalness: 0.1,
+      opacity: 0.62,
       depthWrite: false,
     }),
     sf_solar: [
-      machineSide, machineSide,
-      std(tex.sf_solar_top, { roughness: 0.25, metalness: 0.45, emissive: new THREE.Color('#0d9488'), emissiveIntensity: 0.25 }),
-      machineSide, machineSide, machineSide,
+      plainLambert(tex.deepslate_bricks),
+      plainLambert(tex.deepslate_bricks),
+      plainLambert(tex.sf_solar_top),
+      plainLambert(tex.deepslate_bricks),
+      plainLambert(tex.deepslate_bricks),
+      plainLambert(tex.deepslate_bricks),
     ],
     sf_machine: [machineSide, machineSide, machineSide, machineSide, machineFront, machineSide],
-    sf_capacitor: std(tex.sf_capacitor, {
-      roughness: 0.4,
-      metalness: 0.35,
-      emissive: new THREE.Color('#10b981'),
-      emissiveIntensity: 0.72,
-    }),
-    sf_cargo: std(tex.sf_cargo, {
-      roughness: 0.35,
-      metalness: 0.4,
-      emissive: new THREE.Color('#34d399'),
-      emissiveIntensity: 0.85,
-    }),
-    sf_reactor: std(tex.sf_reactor, {
-      roughness: 0.32,
-      metalness: 0.42,
-      emissive: new THREE.Color('#22c55e'),
-      emissiveIntensity: 1.05,
-    }),
-    beacon: std(tex.beacon, {
-      roughness: 0.18,
-      metalness: 0.2,
-      emissive: new THREE.Color('#34d399'),
-      emissiveIntensity: 1.5,
-    }),
+    sf_capacitor: lambert(tex.sf_capacitor, { emissive: new THREE.Color('#059669'), emissiveIntensity: 0.25 }),
+    sf_cargo: plainLambert(tex.sf_cargo, { emissive: new THREE.Color('#10b981'), emissiveIntensity: 0.28 }),
+    sf_reactor: lambert(tex.sf_reactor, { emissive: new THREE.Color('#10b981'), emissiveIntensity: 0.32 }),
+    beacon: plainLambert(tex.beacon, { emissive: new THREE.Color('#34d399'), emissiveIntensity: 0.45 }),
   };
 }

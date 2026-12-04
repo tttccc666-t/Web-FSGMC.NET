@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * FSGMC.NET 官网默认配置文件（Apple 极简精炼文案版）
+ * FSGMC.NET 官网默认配置文件
  * 所有字段均可在 /admin/ 管理后台可视化编辑。
  */
 return [
@@ -25,14 +25,19 @@ return [
 
     'statements' => [
         [
-            'eyebrow' => 'CORE',
-            'title'   => '当经典空岛，遇见 粘液科技。',
-            'desc'    => '摒弃繁杂插件堆砌，回归最纯粹的开荒节奏与精密产线美学。',
+            'eyebrow' => 'ORIGIN',
+            'title'   => '方寸起步，万物自生。',
+            'desc'    => '保留最纯粹的经典空岛开荒，每一块圆石与麦穗皆由双手构筑。',
         ],
         [
-            'eyebrow' => 'FINALE',
-            'title'   => '云端之上，见真章。',
-            'desc'    => '复制地址即刻入服，开启长期不删档的粘液空岛旅程。',
+            'eyebrow' => 'SLIMEFUN',
+            'title'   => '当经典空岛，遇见 粘液科技。',
+            'desc'    => '从基础筛矿到全自动货运电网，原版客户端直连即可体验完整模组级工业生态。',
+        ],
+        [
+            'eyebrow' => 'PERFORMANCE',
+            'title'   => '丝滑高帧，长久相伴。',
+            'desc'    => '独立高频算力与底层异步调度，长期不删档守护每一座云端奇迹。',
         ],
     ],
 
@@ -102,13 +107,14 @@ return [
         [
             'num'   => '03',
             'title' => '输入 /is 创建空岛',
-            'desc'  => '配合 /sf guide 领取粘液指南，即刻启程。',
+            'desc'  => '配合 /sf guide 领取粘液指南，输入 /web 可绑定官网社区账号。',
         ],
     ],
 
     'commands' => [
         ['cmd' => '/is',          'desc' => '创建或返回个人空岛'],
         ['cmd' => '/sf guide',    'desc' => '领取《粘液科技指南》'],
+        ['cmd' => '/web',         'desc' => '游戏内一键绑定登录官网社区'],
         ['cmd' => '/menu',        'desc' => '打开服务器快捷主菜单'],
         ['cmd' => '/is team',     'desc' => '管理空岛队友与权限'],
         ['cmd' => '/ah',          'desc' => '访问全球玩家拍卖行'],
@@ -125,11 +131,11 @@ return [
         ],
         [
             'title' => '尊重岛屿与交易契约',
-            'desc'  => '严禁恶意破坏合作岛屿或交易欺诈，违规者按封禁公示制度严肃处理。',
+            'desc'  => '严禁恶意破坏合作岛屿或交易欺诈，违规者按官网封禁公示制度严肃处理。',
         ],
         [
             'title' => '友善交流共建社区',
-            'desc'  => '欢迎分享粘液布局与互助答疑，禁止刷屏、引战、广告及违规言论。',
+            'desc'  => '欢迎在官网社区分享粘液布局与互助答疑，禁止刷屏、引战及违规言论。',
         ],
     ],
 
@@ -137,8 +143,8 @@ return [
         [
             'date'  => '2026-12',
             'tag'   => 'NEW',
-            'title' => 'FSGMC.NET 极简官网上线并开源',
-            'desc'  => '全新 3D 演进官网与后台管理系统上线，前后端代码已以 MIT 协议开源。',
+            'title' => 'FSGMC.NET 全栈官网上线（内置社区、监控与封禁公示）',
+            'desc'  => '支持游戏内免密绑定官网发帖、实时 TPS/MSPT/日活监控与公开封禁查询，全站 MIT 开源。',
         ],
         [
             'date'  => '2026-11',
@@ -150,7 +156,7 @@ return [
             'date'  => '2026-10',
             'tag'   => 'EVENT',
             'title' => '空岛工业美学建筑长期征集',
-            'desc'  => '在社区晒出你的粘液工厂布局，优秀作品可获专属称号展示。',
+            'desc'  => '在官网玩家社区晒出你的粘液工厂布局，优秀作品可获专属称号。',
         ],
     ],
 
@@ -162,20 +168,20 @@ return [
             'value'  => '923820685',
         ],
         [
-            'name'   => '社区论坛',
-            'label'  => '攻略 · 晒图 · 反馈',
+            'name'   => '内置玩家社区',
+            'label'  => '攻略分享 · 空岛展示 · 问答',
             'action' => 'link',
-            'value'  => 'https://bbs.fsgmc.cn',
+            'value'  => '/community.php',
         ],
         [
-            'name'   => '封禁公示',
-            'label'  => '公开透明守护公平',
+            'name'   => '内置封禁公示',
+            'label'  => '处罚记录实时同步查询',
             'action' => 'link',
-            'value'  => 'https://banlist.fsgmc.cn',
+            'value'  => '/banlist.php',
         ],
         [
-            'name'   => '开源仓库',
-            'label'  => 'GitHub · MIT License',
+            'name'   => 'GitHub 开源',
+            'label'  => 'Web-FSGMC.NET · MIT',
             'action' => 'link',
             'value'  => 'https://github.com/tttccc666-t/Web-FSGMC.NET',
         ],

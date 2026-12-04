@@ -1,18 +1,21 @@
 /* ==========================================================================
-   FSGMC.NET — Pure Apple Product Page Aesthetic
-   克制留白 · 全程透出 3D 空岛 · 液态翡翠呼吸渐变 · 极细线收束
+   FSGMC.NET — Pure Apple Studio Minimalist Design System (Multi-Page)
+   纯粹黑曜石底色 · 零廉价塑料反光 · Sticky 滚动画幕 · 原生多页统一规范
    ========================================================================== */
 
 :root {
-  --bg: #05070b;
-  --sheet-bg: rgba(8, 10, 14, 0.78);
-  --line: rgba(255, 255, 255, 0.1);
-  --line-strong: rgba(255, 255, 255, 0.18);
+  --bg: #07080a;
+  --bg-elevated: #0e1014;
+  --bg-subtle: #13161c;
+  --line: rgba(255, 255, 255, 0.085);
+  --line-strong: rgba(255, 255, 255, 0.16);
   --text: #f5f5f7;
   --text-secondary: #86868b;
-  --text-tertiary: #6e6e73;
+  --text-tertiary: #636366;
   --accent: #34d399;
-  --max-w: 1120px;
+  --warn: #fbbf24;
+  --danger: #f87171;
+  --max-w: 1080px;
   --font-sans: "SF Pro Display", "SF Pro Text", "Inter", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -33,37 +36,27 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
-  overflow-x: hidden;
   background: var(--bg);
-  line-height: 1.55;
+  color: var(--text);
+  line-height: 1.58;
+  overflow-x: hidden;
 }
 
 a {
   color: inherit;
+  text-decoration: none;
 }
 
-/* ---------- 3D Background Canvas ---------- */
-
-#skyblock-canvas {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 0;
-  display: block;
-  pointer-events: none;
+button, input, textarea, select {
+  font-family: inherit;
 }
 
-body.preview-mode #skyblock-canvas {
-  pointer-events: auto;
-  cursor: grab;
+.container {
+  width: min(var(--max-w), calc(100% - 48px));
+  margin: 0 auto;
 }
 
-body.preview-mode #skyblock-canvas:active {
-  cursor: grabbing;
-}
-
-/* ---------- Apple 48px Ultra-Thin Navigation ---------- */
+/* ---------- Top Navigation (48px Apple Global Nav) ---------- */
 
 .nav {
   position: fixed;
@@ -71,12 +64,12 @@ body.preview-mode #skyblock-canvas:active {
   left: 0;
   right: 0;
   height: 48px;
-  z-index: 40;
-  background: rgba(5, 7, 11, 0.68);
+  z-index: 50;
+  background: rgba(7, 8, 10, 0.78);
   backdrop-filter: saturate(180%) blur(20px);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-  transition: opacity 0.45s ease, transform 0.45s ease;
+  border-bottom: 1px solid var(--line);
+  transition: opacity 0.35s ease, transform 0.35s ease;
 }
 
 body.preview-mode .nav {
@@ -92,17 +85,16 @@ body.preview-mode .nav {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 20px;
 }
 
 .nav-brand {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  text-decoration: none;
-  font-size: 0.85rem;
+  font-size: 0.86rem;
   font-weight: 600;
   letter-spacing: 0.01em;
-  color: var(--text);
 }
 
 .nav-brand svg {
@@ -113,25 +105,25 @@ body.preview-mode .nav {
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 30px;
+  gap: 26px;
 }
 
 .nav-links a {
-  text-decoration: none;
-  font-size: 0.76rem;
-  color: rgba(245, 245, 247, 0.76);
+  font-size: 0.78rem;
+  color: var(--text-secondary);
   transition: color 0.2s ease;
 }
 
-.nav-links a:hover {
-  color: #ffffff;
+.nav-links a:hover,
+.nav-links a.active {
+  color: var(--text);
 }
 
 .nav-right {
   display: flex;
   align-items: center;
   gap: 16px;
-  font-size: 0.76rem;
+  font-size: 0.78rem;
 }
 
 .nav-status {
@@ -139,6 +131,11 @@ body.preview-mode .nav {
   align-items: center;
   gap: 6px;
   color: var(--text-secondary);
+  transition: color 0.2s ease;
+}
+
+.nav-status:hover {
+  color: var(--text);
 }
 
 .dot {
@@ -146,21 +143,42 @@ body.preview-mode .nav {
   height: 6px;
   border-radius: 50%;
   background: var(--text-tertiary);
-  transition: background 0.3s ease, box-shadow 0.3s ease;
 }
 
 .dot.online {
   background: var(--accent);
-  box-shadow: 0 0 8px rgba(52, 211, 153, 0.7);
 }
 
 .dot.offline {
-  background: #f87171;
+  background: var(--danger);
+}
+
+.nav-login-link {
+  color: var(--text-secondary);
+  transition: color 0.2s ease;
+}
+
+.nav-login-link:hover,
+.nav-login-link.active {
+  color: var(--text);
+}
+
+.nav-player {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.nav-player img {
+  border-radius: 3px;
+  image-rendering: pixelated;
 }
 
 .nav-copy {
-  background: rgba(245, 245, 247, 0.92);
-  color: #05070b;
+  background: var(--text);
+  color: var(--bg);
   border: none;
   border-radius: 999px;
   padding: 4px 12px;
@@ -168,92 +186,35 @@ body.preview-mode .nav {
   font-size: 0.72rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.2s ease;
+  transition: opacity 0.2s ease;
 }
 
 .nav-copy:hover {
-  background: #ffffff;
+  opacity: 0.88;
 }
 
-/* ---------- Main Page Container ---------- */
+/* ---------- Apple Breathing Gradient for 粘液空岛 / 粘液科技 ---------- */
 
-.page {
-  position: relative;
-  z-index: 10;
-  transition: opacity 0.55s ease;
-}
-
-body.preview-mode .page {
-  opacity: 0;
-  pointer-events: none;
-}
-
-.container {
-  width: min(var(--max-w), calc(100% - 48px));
-  margin: 0 auto;
-}
-
-/* ---------- Apple Typography & Liquid-Aura Breathing Gradient ---------- */
-
-.eyebrow {
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-  margin: 0 0 14px;
-}
-
-h1 {
-  margin: 0 0 18px;
-  font-size: clamp(2.85rem, 5.8vw, 4.75rem);
-  font-weight: 700;
-  line-height: 1.06;
-  letter-spacing: -0.035em;
-  color: var(--text);
-}
-
-h2 {
-  margin: 0 0 18px;
-  font-size: clamp(2rem, 3.9vw, 3.15rem);
-  font-weight: 700;
-  line-height: 1.12;
-  letter-spacing: -0.03em;
-  color: var(--text);
-}
-
-.muted-line {
-  color: var(--text-secondary);
-  display: block;
-}
-
-/**
- * Apple 级呼吸感翡翠流光渐变（用于「粘液空岛」与二号标题「粘液科技」）
- * 采用 8 秒正弦呼吸节律 + 珠光薄荷高光掠过，温润通透、不刺眼
- */
-h1 .sf-breath,
-h2 .sf-breath,
 .sf-breath {
   font-weight: 800;
   display: inline-block;
   background-image: linear-gradient(
     112deg,
     #059669 0%,
-    #10b981 18%,
-    #6ee7b7 36%,
+    #10b981 20%,
+    #6ee7b7 38%,
     #ecfccb 50%,
-    #34d399 66%,
+    #34d399 65%,
     #10b981 84%,
     #047857 100%
   );
-  background-size: 300% 300%;
+  background-size: 280% 280%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  will-change: background-position, filter, opacity;
   animation:
-    appleAuraDrift 8.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite,
-    appleAuraBreath 4.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+    appleAuraDrift 8.5s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite,
+    appleAuraBreath 4.25s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
 }
 
 @keyframes appleAuraDrift {
@@ -263,404 +224,436 @@ h2 .sf-breath,
 }
 
 @keyframes appleAuraBreath {
-  0%, 100% {
-    opacity: 0.9;
-    filter: saturate(0.95) drop-shadow(0 0 14px rgba(16, 185, 129, 0.14));
-  }
-  50% {
-    opacity: 1;
-    filter: saturate(1.18) drop-shadow(0 0 28px rgba(110, 231, 183, 0.36));
-  }
+  0%, 100% { opacity: 0.88; }
+  50%      { opacity: 1; }
 }
 
-.lead {
-  margin: 0;
-  font-size: clamp(1rem, 1.35vw, 1.16rem);
-  font-weight: 400;
+/* ---------- Homepage Sticky 3D Scroll Theater (随滚动切换文字 + 沉稳演进空岛) ---------- */
+
+.hero-theater {
+  position: relative;
+  height: 400vh;
+}
+
+.theater-sticky {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  width: 100%;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 68%, #101620 0%, #07080a 72%);
+}
+
+#skyblock-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+/* 当开启全屏 3D 预览时，画布提升为全视窗交互层 */
+body.preview-mode .theater-sticky {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+}
+
+body.preview-mode #skyblock-canvas {
+  pointer-events: auto;
+  cursor: grab;
+}
+
+body.preview-mode #skyblock-canvas:active {
+  cursor: grabbing;
+}
+
+/* 上半屏开阔留白文字舞台：随滚动平滑切换多幕文案 */
+.theater-overlay {
+  position: absolute;
+  top: 52px;
+  left: 0;
+  right: 0;
+  height: 44vh;
+  min-height: 270px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 5;
+  padding: 0 24px;
+  transition: opacity 0.35s ease;
+}
+
+body.preview-mode .theater-overlay,
+body.preview-mode .theater-progress,
+body.preview-mode .home-content,
+body.preview-mode .footer {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.slide-stack {
+  position: relative;
+  width: min(760px, 100%);
+  height: 210px;
+  display: grid;
+  place-items: center;
+}
+
+.hero-slide {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  opacity: 0;
+  transform: translate3d(0, 18px, 0);
+  pointer-events: none;
+  will-change: opacity, transform;
+}
+
+.hero-slide.is-active {
+  pointer-events: auto;
+}
+
+.slide-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
   color: var(--text-secondary);
-  line-height: 1.62;
+  margin: 0 0 12px;
 }
 
-/* ---------- Apple Action Controls ---------- */
+.hero-slide h1,
+.hero-slide h2 {
+  margin: 0 0 12px;
+  font-size: clamp(2.2rem, 4.8vw, 3.8rem);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  color: var(--text);
+}
 
-.btn-apple {
+.hero-slide p {
+  margin: 0;
+  font-size: clamp(0.95rem, 1.35vw, 1.12rem);
+  color: var(--text-secondary);
+  max-width: 520px;
+}
+
+.slide-cta {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 22px;
+}
+
+/* 右侧/底部极细滚动幕次指示器 */
+.theater-progress {
+  position: absolute;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.prog-tick {
+  width: 22px;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+  border-radius: 2px;
+}
+
+.prog-tick-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: var(--text);
+}
+
+.scroll-hint-text {
+  font-size: 0.72rem;
+  color: var(--text-tertiary);
+  letter-spacing: 0.08em;
+  margin-left: 6px;
+}
+
+/* ---------- Buttons ---------- */
+
+.btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 11px 22px;
+  padding: 10px 20px;
   border-radius: 999px;
-  border: none;
-  background: #f5f5f7;
-  color: #05070b;
-  font-family: inherit;
-  font-size: 0.9rem;
-  font-weight: 600;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--text);
+  font-size: 0.86rem;
+  font-weight: 500;
   cursor: pointer;
-  text-decoration: none;
-  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease;
+  transition: background 0.2s ease, border-color 0.2s ease;
 }
 
-.btn-apple:hover {
+.btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.btn-solid {
+  background: var(--text);
+  color: var(--bg);
+  border-color: var(--text);
+  font-weight: 600;
+}
+
+.btn-solid:hover {
   background: #ffffff;
-  transform: scale(1.02);
+  border-color: #ffffff;
 }
 
-.btn-apple:active {
-  transform: scale(0.98);
+.btn-sm {
+  padding: 6px 14px;
+  font-size: 0.78rem;
 }
 
-.link-apple {
+.link-more {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 11px 2px;
-  background: transparent;
-  border: none;
+  font-size: 0.88rem;
   color: #6ee7b7;
-  font-family: inherit;
-  font-size: 0.92rem;
   font-weight: 500;
-  cursor: pointer;
-  text-decoration: none;
-  transition: opacity 0.2s ease;
 }
 
-.link-apple:hover {
-  opacity: 0.8;
+.link-more:hover {
+  opacity: 0.82;
 }
 
-/* ---------- Open-Space Scroll Chapters (全程留白展示 3D 空岛) ---------- */
+/* ---------- Grounded Editorial Sections (纯粹沉稳深色内容区，零塑料感) ---------- */
 
-.chapter {
-  min-height: 104vh;
-  display: flex;
-  align-items: center;
-  padding: 120px 0;
+.home-content {
   position: relative;
-}
-
-.chapter-hero {
-  min-height: 100vh;
-  padding-top: 96px;
-  padding-bottom: 72px;
-}
-
-.chapter-finale {
-  min-height: 82vh;
-}
-
-/* 单侧精炼文字栏：无边框、无卡片盒，仅在文字背后投射柔和无痕暗晕保障清晰度 */
-.story-pane {
-  position: relative;
-  width: min(440px, 100%);
-  will-change: transform, opacity;
-}
-
-.story-pane::before {
-  content: "";
-  position: absolute;
-  inset: -64px -72px;
-  z-index: -1;
-  pointer-events: none;
-  background: radial-gradient(ellipse at 45% 50%, rgba(5, 7, 11, 0.76) 0%, rgba(5, 7, 11, 0.36) 52%, transparent 78%);
-}
-
-.story-pane.right {
-  margin-left: auto;
-}
-
-.story-pane.center {
-  margin: 0 auto;
-  text-align: center;
-  width: min(560px, 100%);
-}
-
-.story-pane.center::before {
-  background: radial-gradient(ellipse at 50% 50%, rgba(5, 7, 11, 0.72) 0%, rgba(5, 7, 11, 0.28) 55%, transparent 80%);
-}
-
-.hero-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 22px;
-  margin-top: 28px;
-}
-
-.story-pane.center .hero-actions {
-  justify-content: center;
-}
-
-.hero-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 14px;
-  margin-top: 24px;
-  font-size: 0.78rem;
-  color: var(--text-tertiary);
-}
-
-.hero-meta span + span::before {
-  content: "·";
-  margin-right: 14px;
-}
-
-/* ---------- Compact Inline Lists inside Open Chapters ---------- */
-
-.minimal-list {
-  margin-top: 28px;
+  z-index: 10;
+  background: var(--bg);
   border-top: 1px solid var(--line);
 }
 
-.minimal-row {
-  padding: 15px 0;
+.section {
+  padding: 96px 0;
   border-bottom: 1px solid var(--line);
 }
 
-.minimal-row h3 {
-  margin: 0 0 3px;
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 48px;
+}
+
+.section-head h2 {
+  margin: 0;
+  font-size: clamp(1.75rem, 3.2vw, 2.5rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+
+.section-sub {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
   font-size: 0.96rem;
+  max-width: 540px;
+}
+
+/* 实时遥测四宫格条 */
+.pulse-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--line);
+  background: var(--bg-elevated);
+}
+
+.pulse-cell {
+  padding: 26px 24px;
+}
+
+.pulse-cell + .pulse-cell {
+  border-left: 1px solid var(--line);
+}
+
+.pulse-label {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+}
+
+.pulse-val {
+  font-family: var(--font-mono);
+  font-size: 1.55rem;
   font-weight: 600;
+  letter-spacing: -0.02em;
   color: var(--text);
 }
 
-.minimal-row p {
-  margin: 0;
-  font-size: 0.84rem;
-  color: var(--text-secondary);
-  line-height: 1.5;
+.pulse-note {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.74rem;
+  color: var(--text-tertiary);
 }
 
-/* 2列精简附属矩阵 */
-.addon-compact-grid {
+/* 核心特色与粘液附属 极简平直矩阵 */
+.feature-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 24px;
-  margin-top: 28px;
-}
-
-.addon-cell {
-  padding: 14px 0;
   border-top: 1px solid var(--line);
 }
 
-.addon-cell-top {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 3px;
+.feature-cell {
+  padding: 34px 36px 34px 0;
+  border-bottom: 1px solid var(--line);
 }
 
-.addon-cell strong {
-  font-size: 0.9rem;
+.feature-cell:nth-child(even) {
+  padding-left: 36px;
+  padding-right: 0;
+  border-left: 1px solid var(--line);
+}
+
+.feature-cell h3 {
+  margin: 0 0 8px;
+  font-size: 1.12rem;
   font-weight: 600;
-  color: var(--text);
 }
 
-.addon-cell em {
-  font-style: normal;
+.feature-cell p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  line-height: 1.65;
+}
+
+.addon-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 32px;
+  margin-top: 44px;
+}
+
+.addon-row {
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+}
+
+.addon-row-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 4px;
+}
+
+.addon-row strong {
+  font-size: 0.94rem;
+  font-weight: 600;
+}
+
+.addon-row span {
+  font-family: var(--font-mono);
   font-size: 0.7rem;
   color: var(--accent);
 }
 
-.addon-cell p {
+.addon-row p {
   margin: 0;
-  font-size: 0.78rem;
-  color: var(--text-secondary);
-  line-height: 1.45;
-}
-
-/* 极简三步标签 + 点击复制指令行 */
-.step-inline {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 24px 0 26px;
-}
-
-.step-inline-item {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  font-size: 0.88rem;
-}
-
-.step-inline-item b {
-  font-family: var(--font-mono);
-  font-size: 0.74rem;
-  font-weight: 600;
-  color: var(--accent);
-}
-
-.step-inline-item span {
-  color: var(--text);
-  font-weight: 500;
-}
-
-.cmd-compact {
-  border-top: 1px solid var(--line);
-}
-
-.cmd-item {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 11px 2px;
-  border: none;
-  border-bottom: 1px solid var(--line);
-  background: transparent;
-  color: var(--text);
-  font-family: inherit;
-  cursor: pointer;
-  transition: opacity 0.18s ease;
-}
-
-.cmd-item:hover {
-  opacity: 0.75;
-}
-
-.cmd-item code {
-  font-family: var(--font-mono);
-  font-size: 0.84rem;
-  color: #6ee7b7;
-}
-
-.cmd-item span {
   font-size: 0.82rem;
   color: var(--text-secondary);
 }
 
-/* ---------- Bottom Grounded Apple Sheet (仅在页面最底部收束动态、公约与链接) ---------- */
-
-.bottom-sheet {
-  background: var(--sheet-bg);
-  backdrop-filter: saturate(160%) blur(28px);
-  -webkit-backdrop-filter: saturate(160%) blur(28px);
-  border-top: 1px solid var(--line);
-  padding: 84px 0 0;
-}
-
-/* 单行状态规格带 */
-.status-bar {
+/* 双栏：公告 + 社区最新帖 / 指南 + 公约 */
+.dual-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  padding-bottom: 24px;
-  border-bottom: 1px solid var(--line);
+  grid-template-columns: 1fr 1fr;
+  gap: 56px;
 }
 
-.s-col + .s-col {
-  padding-left: 24px;
-  border-left: 1px solid var(--line);
+.list-clean {
+  border-top: 1px solid var(--line);
 }
 
-.s-label {
-  display: block;
-  font-size: 0.72rem;
-  color: var(--text-tertiary);
-  margin-bottom: 6px;
-}
-
-.s-val {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--font-mono);
-  font-size: 1.02rem;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.motd-strip {
+.list-item {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 10px;
-  padding: 14px 0 56px;
-  font-family: var(--font-mono);
-  font-size: 0.76rem;
-  color: var(--text-tertiary);
-}
-
-.player-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.player-tag {
-  font-size: 0.72rem;
-  color: #a7f3d0;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(52, 211, 153, 0.1);
-}
-
-/* 公告 + 折叠公约 双栏 */
-.sheet-split {
-  display: grid;
-  grid-template-columns: 1.15fr 0.85fr;
-  gap: 64px;
-  padding-bottom: 64px;
-}
-
-.sheet-title {
-  margin: 0 0 20px;
-  font-size: 1.25rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-
-.news-compact {
-  border-top: 1px solid var(--line);
-}
-
-.news-item {
+  gap: 16px;
   padding: 16px 0;
   border-bottom: 1px solid var(--line);
 }
 
-.news-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 4px;
-}
-
-.news-date {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  color: var(--text-tertiary);
-}
-
-.news-tag {
-  font-family: var(--font-mono);
-  font-size: 0.66rem;
-  color: var(--accent);
-}
-
-.news-item h4 {
+.list-item-main h4 {
   margin: 0 0 4px;
   font-size: 0.95rem;
   font-weight: 600;
+  color: var(--text);
 }
 
-.news-item p {
+.list-item-main p {
   margin: 0;
   font-size: 0.83rem;
   color: var(--text-secondary);
 }
 
-/* Apple 风格 <details> 折叠手风琴（精简收纳公约） */
-.accordion {
-  border-top: 1px solid var(--line);
+.list-meta {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--text-tertiary);
+  white-space: nowrap;
 }
 
+.cmd-btn-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 2px;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+}
+
+.cmd-btn-row:hover {
+  opacity: 0.78;
+}
+
+.cmd-btn-row code {
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  color: #6ee7b7;
+}
+
+.cmd-btn-row span {
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+}
+
+/* 手风琴 */
 .acc-item {
   border-bottom: 1px solid var(--line);
 }
@@ -670,124 +663,300 @@ h2 .sf-breath,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 16px 0;
+  padding: 15px 0;
   font-size: 0.92rem;
   font-weight: 500;
-  color: var(--text);
   cursor: pointer;
-  user-select: none;
 }
 
 .acc-item summary::-webkit-details-marker {
   display: none;
 }
 
-.acc-icon {
-  font-size: 1.1rem;
-  font-weight: 300;
-  color: var(--text-secondary);
-  transition: transform 0.25s ease;
-}
-
-.acc-item[open] .acc-icon {
-  transform: rotate(45deg);
-}
-
 .acc-body {
   margin: 0;
-  padding: 0 0 16px;
-  font-size: 0.83rem;
+  padding: 0 0 15px;
+  font-size: 0.84rem;
   color: var(--text-secondary);
-  line-height: 1.6;
 }
 
-/* 社区四栏入口 */
-.comm-bar {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  border-top: 1px solid var(--line);
+/* ---------- Inner Subpages Layout (Community / Banlist / Status / Account / Docs) ---------- */
+
+.subpage-main {
+  padding: 108px 0 88px;
+  min-height: calc(100vh - 160px);
 }
 
-.comm-link {
+.page-hero {
+  padding-bottom: 36px;
+  margin-bottom: 36px;
+  border-bottom: 1px solid var(--line);
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: 12px;
-  padding: 22px 20px 22px 0;
-  border: none;
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-  text-decoration: none;
-  font-family: inherit;
-  cursor: pointer;
-  transition: opacity 0.2s ease;
+  gap: 20px;
 }
 
-.comm-link + .comm-link {
-  padding-left: 20px;
-  border-left: 1px solid var(--line);
+.page-hero h1 {
+  margin: 0 0 8px;
+  font-size: clamp(2rem, 3.6vw, 2.75rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
 }
 
-.comm-link:hover {
-  opacity: 0.75;
-}
-
-.comm-name {
-  display: block;
-  font-size: 0.9rem;
-  font-weight: 600;
-  margin-bottom: 2px;
-}
-
-.comm-sub {
-  display: block;
-  font-size: 0.76rem;
+.page-hero p {
+  margin: 0;
   color: var(--text-secondary);
+  font-size: 0.96rem;
+  max-width: 600px;
 }
 
-.comm-arrow {
-  font-size: 0.85rem;
-  color: var(--text-tertiary);
-}
-
-/* ---------- Footer & Bottom 3D Preview Trigger ---------- */
-
-.footer {
-  border-top: 1px solid var(--line);
-  padding: 28px 0 44px;
-  font-size: 0.75rem;
-  color: var(--text-tertiary);
-}
-
-.footer-row {
+/* Filter Pills */
+.filter-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  margin-bottom: 28px;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tab-link {
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  border: 1px solid transparent;
+  transition: all 0.15s ease;
+}
+
+.tab-link:hover {
+  color: var(--text);
+}
+
+.tab-link.active {
+  color: var(--bg);
+  background: var(--text);
+  font-weight: 600;
+}
+
+/* Surfaces & Forms */
+.panel {
+  background: var(--bg-elevated);
+  border: 1px solid var(--line);
+  padding: 28px;
+  margin-bottom: 24px;
+}
+
+.field {
+  margin-bottom: 16px;
+}
+
+.field label {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+
+.input, .textarea, .select {
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  font-size: 0.9rem;
+  border-radius: 6px;
+  outline: none;
+}
+
+.input:focus, .textarea:focus, .select:focus {
+  border-color: var(--accent);
+}
+
+.textarea {
+  min-height: 110px;
+  resize: vertical;
+}
+
+/* Forum Thread Rows */
+.thread-list {
+  border-top: 1px solid var(--line);
+}
+
+.thread-row {
+  display: grid;
+  grid-template-columns: 38px 1fr auto;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 4px;
+  border-bottom: 1px solid var(--line);
+  transition: background 0.15s ease;
+}
+
+.thread-row:hover {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.mc-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 4px;
+  image-rendering: pixelated;
+  background: var(--bg-subtle);
+}
+
+.thread-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.badge {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  padding: 2px 7px;
+  border: 1px solid var(--line-strong);
+  color: var(--text-secondary);
+}
+
+.badge-pin {
+  border-color: rgba(52, 211, 153, 0.4);
+  color: var(--accent);
+}
+
+.badge-admin {
+  border-color: rgba(251, 191, 36, 0.4);
+  color: var(--warn);
+}
+
+.thread-title {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.thread-sub {
+  font-size: 0.78rem;
+  color: var(--text-tertiary);
+}
+
+.thread-stats {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+/* Table (Banlist) */
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.data-table th {
+  text-align: left;
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  padding: 12px 12px 12px 0;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.data-table td {
+  padding: 16px 12px 16px 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+/* Login Code Box */
+.code-display {
+  font-family: var(--font-mono);
+  font-size: 2.4rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: var(--accent);
+  padding: 18px 24px;
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  text-align: center;
+  margin: 16px 0;
+  user-select: all;
+}
+
+/* Docs Code Blocks */
+.doc-pre {
+  background: #0c0e12;
+  border: 1px solid var(--line);
+  padding: 18px 20px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.6;
+  color: #d1d5db;
+  margin: 12px 0 24px;
+}
+
+/* ---------- Footer & Preview Bar ---------- */
+
+.footer {
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  padding: 40px 0 52px;
+  font-size: 0.78rem;
+  color: var(--text-tertiary);
+}
+
+.footer-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 24px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.footer-brand-line strong {
+  color: var(--text);
+  margin-right: 10px;
 }
 
 .preview-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   padding: 8px 18px;
   border-radius: 999px;
   border: 1px solid var(--line-strong);
-  background: rgba(255, 255, 255, 0.04);
+  background: transparent;
   color: var(--text);
-  font-family: inherit;
   font-size: 0.8rem;
-  font-weight: 500;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: border-color 0.2s ease;
 }
 
 .preview-trigger:hover {
-  border-color: #6ee7b7;
-  background: rgba(52, 211, 153, 0.1);
+  border-color: var(--accent);
+}
+
+.footer-bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
 }
 
 .footer-links {
@@ -798,35 +967,28 @@ h2 .sf-breath,
 
 .footer-links a {
   color: var(--text-secondary);
-  text-decoration: none;
-  transition: color 0.2s ease;
 }
 
 .footer-links a:hover {
   color: var(--text);
 }
 
-/* ---------- Pure 3D Preview Bar ---------- */
-
 .preview-bar {
   position: fixed;
   left: 50%;
   bottom: 28px;
   transform: translateX(-50%) translateY(20px);
-  z-index: 60;
+  z-index: 65;
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 16px;
   padding: 9px 12px 9px 20px;
   border-radius: 999px;
-  background: rgba(8, 10, 14, 0.82);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: rgba(10, 12, 16, 0.9);
   border: 1px solid var(--line-strong);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.35s ease, transform 0.35s ease;
-  max-width: calc(100% - 32px);
+  transition: opacity 0.3s ease, transform 0.3s ease;
 }
 
 body.preview-mode .preview-bar {
@@ -844,96 +1006,23 @@ body.preview-mode .preview-bar {
 .preview-slider {
   width: 160px;
   accent-color: var(--accent);
-  cursor: pointer;
 }
-
-.preview-exit {
-  border: none;
-  border-radius: 999px;
-  background: #f5f5f7;
-  color: #05070b;
-  padding: 6px 14px;
-  font-family: inherit;
-  font-size: 0.76rem;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-/* ---------- Modal (Quick Join) ---------- */
-
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 80;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  background: rgba(4, 6, 10, 0.74);
-  backdrop-filter: blur(14px);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.24s ease;
-}
-
-.modal-backdrop.open {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.modal-sheet {
-  width: min(440px, 100%);
-  padding: 30px;
-  border-radius: 16px;
-  background: #0d1016;
-  border: 1px solid var(--line-strong);
-  transform: scale(0.97) translateY(8px);
-  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.modal-backdrop.open .modal-sheet {
-  transform: scale(1) translateY(0);
-}
-
-.modal-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 16px;
-}
-
-.modal-head h3 {
-  margin: 0;
-  font-size: 1.1rem;
-  font-weight: 600;
-}
-
-.modal-close {
-  border: none;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 1.3rem;
-  cursor: pointer;
-}
-
-/* ---------- Toast ---------- */
 
 .toast {
   position: fixed;
   top: 64px;
   left: 50%;
   transform: translateX(-50%) translateY(-8px);
-  z-index: 90;
+  z-index: 95;
   padding: 8px 18px;
   border-radius: 999px;
-  background: rgba(20, 23, 30, 0.92);
-  backdrop-filter: blur(12px);
+  background: #161920;
   border: 1px solid var(--line-strong);
   color: var(--text);
   font-size: 0.8rem;
   opacity: 0;
   pointer-events: none;
-  transition: all 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: all 0.22s ease;
 }
 
 .toast.show {
@@ -943,39 +1032,31 @@ body.preview-mode .preview-bar {
 
 /* ---------- Responsive ---------- */
 
-@media (max-width: 920px) {
+@media (max-width: 900px) {
   .nav-links { display: none; }
-  .chapter {
-    min-height: auto;
-    padding: 96px 0;
-  }
-  .chapter-hero {
-    min-height: 92vh;
-    align-items: flex-end;
-    padding-bottom: 56px;
-  }
-  .story-pane,
-  .story-pane.right {
-    margin-left: 0;
-    width: 100%;
-  }
-  .status-bar,
-  .sheet-split,
-  .comm-bar {
+  .pulse-grid,
+  .feature-grid,
+  .addon-strip,
+  .dual-grid {
     grid-template-columns: 1fr;
   }
-  .s-col + .s-col,
-  .comm-link + .comm-link {
-    padding-left: 0;
+  .pulse-cell + .pulse-cell {
     border-left: none;
     border-top: 1px solid var(--line);
   }
-  .s-col { padding: 14px 0; }
-  .sheet-split { gap: 40px; }
+  .feature-cell,
+  .feature-cell:nth-child(even) {
+    padding-left: 0;
+    padding-right: 0;
+    border-left: none;
+  }
+  .dual-grid { gap: 40px; }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 600px) {
   .nav-status { display: none; }
-  .addon-compact-grid { grid-template-columns: 1fr; }
-  .preview-slider { width: 108px; }
+  .data-table th:nth-child(4),
+  .data-table td:nth-child(4) {
+    display: none;
+  }
 }

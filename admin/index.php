@@ -3,13 +3,13 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../src/AdminAuth.php';
 require_once __DIR__ . '/../src/ContentStore.php';
+require_once __DIR__ . '/../src/Database.php';
+require_once __DIR__ . '/../src/CommunityStore.php';
 
 AdminAuth::bootSession();
 
 $error = '';
-$notice = '';
 
-// 处理登出、首次初始化与登录表单
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $formAction = (string) ($_POST['form_action'] ?? '');
     $csrf = (string) ($_POST['csrf'] ?? '');
@@ -52,6 +52,9 @@ $initialized = AdminAuth::isInitialized();
 $loggedIn = AdminAuth::isAuthenticated();
 $csrf = AdminAuth::csrfToken();
 $config = $loggedIn ? ContentStore::load() : null;
+$pluginCreds = $loggedIn ? Database::getPluginCredentials() : null;
+$bans = $loggedIn ? CommunityStore::listBans(null, 'all', 1, 50)['items'] : [];
+$posts = $loggedIn ? CommunityStore::listPosts(null, 1, 50)['items'] : [];
 
 function ae(string $v): string
 {
@@ -67,270 +70,77 @@ function ae(string $v): string
   <title>FSGMC.NET 管理后台</title>
   <style>
     :root {
-      --bg: #09090b;
-      --panel: #111114;
-      --panel-2: #18181c;
+      --bg: #07080a;
+      --panel: #101216;
+      --panel-2: #171a20;
       --line: rgba(255, 255, 255, 0.09);
       --line-strong: rgba(255, 255, 255, 0.16);
       --text: #f5f5f7;
-      --muted: #a1a1a6;
+      --muted: #86868b;
       --accent: #34d399;
       --danger: #f87171;
-      --font: "Inter", "SF Pro Text", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
-      --mono: "JetBrains Mono", "SF Mono", ui-monospace, monospace;
+      --font: "SF Pro Text", "Inter", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+      --mono: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
     }
     * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      background: var(--bg);
-      color: var(--text);
-      font-family: var(--font);
-      -webkit-font-smoothing: antialiased;
-      line-height: 1.55;
-    }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); line-height: 1.55; }
     a { color: inherit; text-decoration: none; }
     button, input, textarea, select { font-family: inherit; }
 
-    /* Auth Shell */
-    .auth-wrap {
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      padding: 24px;
-    }
-    .auth-box {
-      width: min(400px, 100%);
-      padding: 36px 32px;
-      background: var(--panel);
-      border: 1px solid var(--line);
-      border-radius: 12px;
-    }
-    .auth-box h1 {
-      margin: 0 0 6px;
-      font-size: 1.35rem;
-      font-weight: 600;
-      letter-spacing: -0.02em;
-    }
-    .auth-box p {
-      margin: 0 0 24px;
-      font-size: 0.86rem;
-      color: var(--muted);
-    }
+    .auth-wrap { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+    .auth-box { width: min(400px, 100%); padding: 36px 32px; background: var(--panel); border: 1px solid var(--line); }
+    .auth-box h1 { margin: 0 0 6px; font-size: 1.3rem; }
+    .auth-box p { margin: 0 0 22px; font-size: 0.85rem; color: var(--muted); }
 
-    /* Dashboard Layout */
     .app-header {
-      height: 56px;
-      padding: 0 24px;
-      border-bottom: 1px solid var(--line);
-      background: rgba(9, 9, 11, 0.9);
-      backdrop-filter: blur(12px);
-      position: sticky;
-      top: 0;
-      z-index: 20;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
+      height: 52px; padding: 0 24px; border-bottom: 1px solid var(--line);
+      background: rgba(7, 8, 10, 0.9); position: sticky; top: 0; z-index: 20;
+      display: flex; align-items: center; justify-content: space-between;
     }
-    .app-brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-size: 0.92rem;
-      font-weight: 600;
-      letter-spacing: 0.02em;
-    }
-    .badge {
-      font-family: var(--mono);
-      font-size: 0.68rem;
-      padding: 2px 7px;
-      border-radius: 4px;
-      background: rgba(52, 211, 153, 0.12);
-      color: var(--accent);
-      border: 1px solid rgba(52, 211, 153, 0.25);
-    }
-    .header-actions {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-size: 0.84rem;
-    }
-    .app-body {
-      max-width: 1200px;
-      margin: 0 auto;
-      display: grid;
-      grid-template-columns: 220px 1fr;
-      min-height: calc(100vh - 56px);
-    }
-    .sidebar {
-      border-right: 1px solid var(--line);
-      padding: 20px 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-    .tab-btn {
-      text-align: left;
-      padding: 9px 12px;
-      border-radius: 8px;
-      border: none;
-      background: transparent;
-      color: var(--muted);
-      font-size: 0.86rem;
-      font-weight: 500;
-      cursor: pointer;
-      transition: background 0.15s ease, color 0.15s ease;
-    }
-    .tab-btn:hover { background: rgba(255, 255, 255, 0.04); color: var(--text); }
-    .tab-btn.active { background: var(--panel-2); color: #fff; }
-    .workspace {
-      padding: 32px 36px 80px;
-      min-width: 0;
-    }
+    .app-brand { display: flex; align-items: center; gap: 10px; font-size: 0.9rem; font-weight: 600; }
+    .badge { font-family: var(--mono); font-size: 0.68rem; padding: 2px 7px; border: 1px solid rgba(52,211,153,0.35); color: var(--accent); }
+    .header-actions { display: flex; align-items: center; gap: 10px; }
+
+    .app-body { max-width: 1220px; margin: 0 auto; display: grid; grid-template-columns: 220px 1fr; min-height: calc(100vh - 52px); }
+    .sidebar { border-right: 1px solid var(--line); padding: 20px 12px; display: flex; flex-direction: column; gap: 4px; }
+    .tab-btn { text-align: left; padding: 9px 12px; border-radius: 6px; border: none; background: transparent; color: var(--muted); font-size: 0.85rem; cursor: pointer; }
+    .tab-btn:hover { color: var(--text); background: rgba(255,255,255,0.04); }
+    .tab-btn.active { background: var(--panel-2); color: #fff; font-weight: 500; }
+
+    .workspace { padding: 32px 36px 80px; min-width: 0; }
     .panel-section { display: none; }
     .panel-section.active { display: block; }
-    .sec-head {
-      display: flex;
-      align-items: flex-end;
-      justify-content: space-between;
-      gap: 16px;
-      padding-bottom: 18px;
-      margin-bottom: 24px;
-      border-bottom: 1px solid var(--line);
-    }
-    .sec-head h2 { margin: 0 0 4px; font-size: 1.35rem; font-weight: 600; letter-spacing: -0.02em; }
+    .sec-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding-bottom: 18px; margin-bottom: 24px; border-bottom: 1px solid var(--line); }
+    .sec-head h2 { margin: 0 0 4px; font-size: 1.35rem; }
     .sec-head p { margin: 0; font-size: 0.84rem; color: var(--muted); }
 
-    /* Form controls */
-    .field { margin-bottom: 16px; }
-    .field label {
-      display: block;
-      font-size: 0.78rem;
-      color: var(--muted);
-      margin-bottom: 6px;
-      font-weight: 500;
-    }
-    .input, .textarea, .select {
-      width: 100%;
-      padding: 9px 12px;
-      border-radius: 7px;
-      border: 1px solid var(--line-strong);
-      background: #0d0d10;
-      color: var(--text);
-      font-size: 0.88rem;
-      outline: none;
-      transition: border-color 0.15s ease;
-    }
-    .input:focus, .textarea:focus, .select:focus {
-      border-color: var(--accent);
-    }
-    .textarea { min-height: 76px; resize: vertical; }
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 0.76rem; color: var(--muted); margin-bottom: 6px; }
+    .input, .textarea, .select { width: 100%; padding: 9px 11px; border-radius: 5px; border: 1px solid var(--line-strong); background: var(--bg); color: var(--text); font-size: 0.86rem; outline: none; }
+    .input:focus, .textarea:focus, .select:focus { border-color: var(--accent); }
+    .textarea { min-height: 72px; resize: vertical; }
     .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
     .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      padding: 8px 15px;
-      border-radius: 7px;
-      border: 1px solid var(--line-strong);
-      background: var(--panel-2);
-      color: var(--text);
-      font-size: 0.84rem;
-      font-weight: 500;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-    .btn:hover { background: #222228; }
-    .btn-primary {
-      background: #f5f5f7;
-      color: #09090b;
-      border-color: #f5f5f7;
-      font-weight: 600;
-    }
-    .btn-primary:hover { background: #ffffff; }
-    .btn-accent {
-      background: var(--accent);
-      color: #03150e;
-      border-color: var(--accent);
-      font-weight: 600;
-    }
-    .btn-accent:hover { filter: brightness(1.08); }
-    .btn-danger {
-      color: var(--danger);
-      border-color: rgba(248, 113, 113, 0.3);
-      background: rgba(248, 113, 113, 0.08);
-    }
-    .btn-sm { padding: 5px 10px; font-size: 0.76rem; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); font-size: 0.82rem; cursor: pointer; }
+    .btn-primary { background: #f5f5f7; color: #07080a; border-color: #f5f5f7; font-weight: 600; }
+    .btn-accent { background: var(--accent); color: #03150e; border-color: var(--accent); font-weight: 600; }
+    .btn-danger { color: var(--danger); border-color: rgba(248,113,113,0.3); background: rgba(248,113,113,0.08); }
+    .btn-sm { padding: 5px 10px; font-size: 0.75rem; }
 
-    .card-block {
-      background: var(--panel);
-      border: 1px solid var(--line);
-      border-radius: 10px;
-      padding: 22px;
-      margin-bottom: 20px;
-    }
-    .card-block h3 {
-      margin: 0 0 16px;
-      font-size: 0.96rem;
-      font-weight: 600;
-    }
-    .item-row {
-      padding: 16px;
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      background: #0c0c0f;
-      margin-bottom: 12px;
-    }
-    .item-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 12px;
-      font-family: var(--mono);
-      font-size: 0.74rem;
-      color: var(--muted);
-    }
+    .card-block { background: var(--panel); border: 1px solid var(--line); padding: 22px; margin-bottom: 20px; }
+    .card-block h3 { margin: 0 0 16px; font-size: 0.96rem; }
+    .item-row { padding: 15px; border: 1px solid var(--line); background: #0a0c10; margin-bottom: 10px; }
+    .item-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; font-family: var(--mono); font-size: 0.74rem; color: var(--muted); }
     .item-ops { display: flex; gap: 6px; }
-    .alert {
-      padding: 10px 14px;
-      border-radius: 8px;
-      font-size: 0.84rem;
-      margin-bottom: 16px;
-      border: 1px solid rgba(248, 113, 113, 0.35);
-      background: rgba(248, 113, 113, 0.1);
-      color: #fecaca;
-    }
-    .toast {
-      position: fixed;
-      right: 24px;
-      bottom: 24px;
-      padding: 10px 16px;
-      border-radius: 8px;
-      background: #141418;
-      border: 1px solid rgba(52, 211, 153, 0.45);
-      color: #d1fae5;
-      font-size: 0.84rem;
-      opacity: 0;
-      transform: translateY(10px);
-      pointer-events: none;
-      transition: all 0.2s ease;
-      z-index: 60;
-    }
-    .toast.show { opacity: 1; transform: translateY(0); }
-    .toast.err { border-color: rgba(248, 113, 113, 0.5); color: #fecaca; }
+    .alert { padding: 10px 14px; font-size: 0.84rem; margin-bottom: 16px; border: 1px solid rgba(248,113,113,0.35); color: #fecaca; }
+    .toast { position: fixed; right: 24px; bottom: 24px; padding: 10px 16px; background: #14171f; border: 1px solid rgba(52,211,153,0.45); color: #d1fae5; font-size: 0.84rem; opacity: 0; pointer-events: none; transition: opacity 0.2s ease; z-index: 60; }
+    .toast.show { opacity: 1; }
+    .toast.err { border-color: var(--danger); color: #fecaca; }
 
     @media (max-width: 860px) {
       .app-body { grid-template-columns: 1fr; }
-      .sidebar {
-        border-right: none;
-        border-bottom: 1px solid var(--line);
-        flex-direction: row;
-        overflow-x: auto;
-        padding: 10px 16px;
-      }
+      .sidebar { border-right: none; border-bottom: 1px solid var(--line); flex-direction: row; overflow-x: auto; padding: 10px 16px; }
       .workspace { padding: 22px 18px 60px; }
       .grid-2, .grid-3 { grid-template-columns: 1fr; }
     }
@@ -344,49 +154,30 @@ function ae(string $v): string
       <?php if (!$initialized): ?>
         <input type="hidden" name="form_action" value="init">
         <h1>初始化管理后台</h1>
-        <p>首次使用请设置 FSGMC.NET 管理员账号与密码（凭据仅存本地 <code>storage/data/auth.php</code>，不会提交至开源仓库）。</p>
+        <p>首次使用请设置管理员账号与密码（凭据存于本地 <code>storage/data/auth.php</code>，不会上传至开源仓库）。</p>
         <?php if ($error !== ''): ?><div class="alert"><?= ae($error) ?></div><?php endif; ?>
-        <div class="field">
-          <label for="u">管理员用户名</label>
-          <input class="input" id="u" name="username" type="text" value="admin" required minlength="2" maxlength="32" autocomplete="username">
-        </div>
-        <div class="field">
-          <label for="p1">设置密码（至少 8 位）</label>
-          <input class="input" id="p1" name="password" type="password" required minlength="8" autocomplete="new-password">
-        </div>
-        <div class="field">
-          <label for="p2">确认密码</label>
-          <input class="input" id="p2" name="password_confirm" type="password" required minlength="8" autocomplete="new-password">
-        </div>
-        <button class="btn btn-accent" type="submit" style="width:100%;margin-top:6px;">创建管理员并进入后台</button>
+        <div class="field"><label>管理员用户名</label><input class="input" name="username" value="admin" required minlength="2"></div>
+        <div class="field"><label>密码（至少 8 位）</label><input class="input" name="password" type="password" required minlength="8"></div>
+        <div class="field"><label>确认密码</label><input class="input" name="password_confirm" type="password" required minlength="8"></div>
+        <button class="btn btn-accent" type="submit" style="width:100%;">创建管理员并进入</button>
       <?php else: ?>
         <input type="hidden" name="form_action" value="login">
         <h1>FSGMC.NET 管理后台</h1>
-        <p>登录以编辑公告、服务器信息、粘液附属、指令与社区公约。</p>
+        <p>登录以管理公告、社区帖子、封禁公示、插件通讯密钥与全站文案。</p>
         <?php if ($error !== ''): ?><div class="alert"><?= ae($error) ?></div><?php endif; ?>
-        <div class="field">
-          <label for="u">用户名</label>
-          <input class="input" id="u" name="username" type="text" required autocomplete="username">
-        </div>
-        <div class="field">
-          <label for="p">密码</label>
-          <input class="input" id="p" name="password" type="password" required autocomplete="current-password">
-        </div>
-        <button class="btn btn-primary" type="submit" style="width:100%;margin-top:6px;">登录后台</button>
+        <div class="field"><label>用户名</label><input class="input" name="username" required autocomplete="username"></div>
+        <div class="field"><label>密码</label><input class="input" name="password" type="password" required autocomplete="current-password"></div>
+        <button class="btn btn-primary" type="submit" style="width:100%;">登录后台</button>
       <?php endif; ?>
-      <div style="margin-top:18px;text-align:center;font-size:0.8rem;color:var(--muted);">
-        <a href="/">← 返回 FSGMC.NET 官网</a>
-      </div>
+      <div style="margin-top:16px;text-align:center;font-size:0.8rem;color:var(--muted);"><a href="/">← 返回官网</a></div>
     </form>
   </main>
 <?php else: ?>
   <header class="app-header">
-    <div class="app-brand">
-      <span>FSGMC.NET</span>
-      <span class="badge">ADMIN</span>
-    </div>
+    <div class="app-brand"><span>FSGMC.NET</span><span class="badge">ADMIN</span></div>
     <div class="header-actions">
-      <a class="btn btn-sm" href="/" target="_blank">查看官网 ↗</a>
+      <a class="btn btn-sm" href="/" target="_blank">打开官网 ↗</a>
+      <a class="btn btn-sm" href="/docs.php" target="_blank">插件文档 ↗</a>
       <form method="post" action="/admin/" style="margin:0;">
         <input type="hidden" name="csrf" value="<?= ae($csrf) ?>">
         <input type="hidden" name="form_action" value="logout">
@@ -398,10 +189,12 @@ function ae(string $v): string
   <div class="app-body">
     <aside class="sidebar">
       <button class="tab-btn active" data-tab="announcements">公告管理</button>
-      <button class="tab-btn" data-tab="general">站点与服务器</button>
-      <button class="tab-btn" data-tab="features">特色与附属</button>
-      <button class="tab-btn" data-tab="guide">指南、指令与公约</button>
-      <button class="tab-btn" data-tab="community">社区入口</button>
+      <button class="tab-btn" data-tab="plugin">插件接口密钥</button>
+      <button class="tab-btn" data-tab="bans">封禁公示管理</button>
+      <button class="tab-btn" data-tab="forum">社区帖子管理</button>
+      <button class="tab-btn" data-tab="general">首页幕次与服务器</button>
+      <button class="tab-btn" data-tab="features">特色与粘液附属</button>
+      <button class="tab-btn" data-tab="guide">指令与公约</button>
       <button class="tab-btn" data-tab="security">安全与缓存</button>
     </aside>
 
@@ -409,10 +202,7 @@ function ae(string $v): string
       <!-- 1. 公告管理 -->
       <section class="panel-section active" id="tab-announcements">
         <div class="sec-head">
-          <div>
-            <h2>公告管理</h2>
-            <p>随时发布、置顶、修改或删除服务器更新公告，保存后前台实时生效。</p>
-          </div>
+          <div><h2>公告管理</h2><p>发布、修改或排序官网公告，保存后实时生效。</p></div>
           <div style="display:flex;gap:8px;">
             <button class="btn" type="button" id="add-announcement">+ 新增公告</button>
             <button class="btn btn-accent" type="button" data-save="announcements">保存公告</button>
@@ -421,140 +211,137 @@ function ae(string $v): string
         <div id="list-announcements"></div>
       </section>
 
-      <!-- 2. 站点与服务器 -->
-      <section class="panel-section" id="tab-general">
+      <!-- 2. 插件接口密钥 -->
+      <section class="panel-section" id="tab-plugin">
         <div class="sec-head">
-          <div>
-            <h2>站点与服务器基础设置</h2>
-            <p>编辑官网首屏文案、宣传语、连接地址与实时状态查询参数。</p>
-          </div>
-          <button class="btn btn-accent" type="button" id="save-general">保存基础设置</button>
+          <div><h2>服务端插件通讯密钥</h2><p>用于 Paper / Spigot 插件向官网上报 TPS/MSPT/日活数据、验证游戏内登录及同步封禁。</p></div>
+          <a class="btn" href="/docs.php" target="_blank">查看完整对接文档 ↗</a>
         </div>
-
         <div class="card-block">
-          <h3>首屏 Hero 与滚动标语</h3>
-          <div class="grid-2">
-            <div class="field"><label>顶部小标（Eyebrow）</label><input class="input" id="hero-eyebrow"></div>
-            <div class="field"><label>主标题（H1）</label><input class="input" id="hero-headline"></div>
+          <h3>Bearer API Key（填入服务端插件配置）</h3>
+          <div class="field">
+            <label>API Key（请求头 <code>Authorization: Bearer &lt;API_KEY&gt;</code>）</label>
+            <input class="input" id="plugin-api-key" readonly style="font-family:var(--mono);color:var(--accent);" value="<?= ae((string) $pluginCreds['api_key']) ?>">
           </div>
-          <div class="field"><label>首屏副标题</label><textarea class="textarea" id="hero-subtitle"></textarea></div>
-          <h3 style="margin-top:20px;">留白视窗大字标语（随滚动展示）</h3>
-          <div id="list-statements"></div>
-        </div>
-
-        <div class="card-block">
-          <h3>服务器连接与状态查询</h3>
-          <div class="grid-3">
-            <div class="field"><label>对外显示 IP</label><input class="input" id="srv-address"></div>
-            <div class="field"><label>查询主机</label><input class="input" id="srv-query_host"></div>
-            <div class="field"><label>默认端口</label><input class="input" type="number" id="srv-query_port"></div>
+          <div class="field">
+            <label>可选 HMAC 签名密钥（<code>X-FSGMC-Signature</code>）</label>
+            <input class="input" id="plugin-hmac" readonly style="font-family:var(--mono);" value="<?= ae((string) $pluginCreds['hmac_secret']) ?>">
           </div>
-          <div class="grid-3">
-            <div class="field"><label>版本标签</label><input class="input" id="srv-version_label"></div>
-            <div class="field"><label>登录方式说明</label><input class="input" id="srv-auth_mode"></div>
-            <div class="field"><label>状态缓存（秒）</label><input class="input" type="number" id="srv-cache_ttl"></div>
-          </div>
-          <label style="display:inline-flex;align-items:center;gap:8px;font-size:0.86rem;color:var(--muted);cursor:pointer;">
-            <input type="checkbox" id="srv-use_srv"> 自动解析 Minecraft SRV 记录（_minecraft._tcp）
-          </label>
-        </div>
-
-        <div class="card-block">
-          <h3>站点 SEO 信息</h3>
-          <div class="grid-2">
-            <div class="field"><label>网站名称</label><input class="input" id="site-name"></div>
-            <div class="field"><label>网页标题（Title）</label><input class="input" id="site-title"></div>
-          </div>
-          <div class="field"><label>SEO 描述（Description）</label><textarea class="textarea" id="site-description"></textarea></div>
-          <div class="grid-2">
-            <div class="field"><label>GitHub 仓库链接</label><input class="input" id="site-repo_url"></div>
-            <div class="field"><label>版权年份</label><input class="input" id="site-year"></div>
+          <div style="display:flex;gap:10px;">
+            <button class="btn btn-primary" type="button" onclick="navigator.clipboard.writeText(document.getElementById('plugin-api-key').value);showToast('已复制 API Key');">复制 API Key</button>
+            <button class="btn btn-danger" type="button" id="btn-rotate-key">重置生成新密钥</button>
           </div>
         </div>
       </section>
 
-      <!-- 3. 特色与附属 -->
-      <section class="panel-section" id="tab-features">
+      <!-- 3. 封禁公示管理 -->
+      <section class="panel-section" id="tab-bans">
         <div class="sec-head">
-          <div>
-            <h2>核心特色与粘液附属</h2>
-            <p>维护服务器亮点介绍与已安装的 Slimefun 附属列表。</p>
-          </div>
-          <div style="display:flex;gap:8px;">
-            <button class="btn btn-accent" type="button" id="save-features-all">保存本页修改</button>
-          </div>
+          <div><h2>封禁公示管理</h2><p>手动登记处罚记录或解除封禁（服务端插件亦可通过 API 自动同步）。</p></div>
         </div>
         <div class="card-block">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-            <h3 style="margin:0;">服务器核心特色</h3>
-            <button class="btn btn-sm" type="button" id="add-feature">+ 添加特色</button>
+          <h3>新增封禁记录</h3>
+          <div class="grid-3">
+            <div class="field"><label>玩家 ID</label><input class="input" id="ban-name" placeholder="例如 Griefer123"></div>
+            <div class="field"><label>封禁时长（小时，留空或 0 为永久）</label><input class="input" type="number" id="ban-hours" placeholder="留空表示永久封禁"></div>
+            <div class="field"><label>处罚原因</label><input class="input" id="ban-reason" placeholder="例如 使用作弊客户端"></div>
           </div>
+          <button class="btn btn-accent" type="button" id="btn-add-ban">发布封禁记录</button>
+        </div>
+        <div class="card-block">
+          <h3>现有记录列表</h3>
+          <div id="list-bans"></div>
+        </div>
+      </section>
+
+      <!-- 4. 社区帖子管理 -->
+      <section class="panel-section" id="tab-forum">
+        <div class="sec-head">
+          <div><h2>社区帖子管理</h2><p>快速置顶官方公告或清理违规主题帖。</p></div>
+          <a class="btn" href="/community.php" target="_blank">前往社区发帖 ↗</a>
+        </div>
+        <div id="list-forum-posts"></div>
+      </section>
+
+      <!-- 5. 首页幕次与服务器 -->
+      <section class="panel-section" id="tab-general">
+        <div class="sec-head">
+          <div><h2>首页滚动切换文字与服务器设置</h2><p>配置首屏及顶部 Sticky 滚动画幕切换的多幕标题、服务器 IP 与 SEO。</p></div>
+          <button class="btn btn-accent" type="button" id="save-general">保存设置</button>
+        </div>
+        <div class="card-block">
+          <h3>第 1 幕（首屏主标题）</h3>
+          <div class="grid-2">
+            <div class="field"><label>顶部眉标</label><input class="input" id="hero-eyebrow"></div>
+            <div class="field"><label>主标题（含“粘液空岛/粘液科技”自动呼吸渐变）</label><input class="input" id="hero-headline"></div>
+          </div>
+          <div class="field"><label>副标题</label><input class="input" id="hero-subtitle"></div>
+          <h3 style="margin-top:20px;">后续滚动切换幕次（随空岛演进依次浮现）</h3>
+          <div id="list-statements"></div>
+        </div>
+        <div class="card-block">
+          <h3>服务器地址与查询</h3>
+          <div class="grid-3">
+            <div class="field"><label>对外显示 IP</label><input class="input" id="srv-address"></div>
+            <div class="field"><label>SLP 查询主机</label><input class="input" id="srv-query_host"></div>
+            <div class="field"><label>端口</label><input class="input" type="number" id="srv-query_port"></div>
+          </div>
+          <div class="grid-3">
+            <div class="field"><label>版本说明</label><input class="input" id="srv-version_label"></div>
+            <div class="field"><label>登录模式</label><input class="input" id="srv-auth_mode"></div>
+            <div class="field"><label>缓存秒数</label><input class="input" type="number" id="srv-cache_ttl"></div>
+          </div>
+          <label style="font-size:0.84rem;color:var(--muted);"><input type="checkbox" id="srv-use_srv"> 自动解析 SRV 记录</label>
+        </div>
+        <div class="card-block">
+          <h3>站点 SEO</h3>
+          <div class="grid-2">
+            <div class="field"><label>站点名</label><input class="input" id="site-name"></div>
+            <div class="field"><label>网页标题</label><input class="input" id="site-title"></div>
+          </div>
+          <div class="field"><label>描述</label><textarea class="textarea" id="site-description"></textarea></div>
+          <div class="grid-2">
+            <div class="field"><label>GitHub 地址</label><input class="input" id="site-repo_url"></div>
+            <div class="field"><label>年份</label><input class="input" id="site-year"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. 特色与附属 -->
+      <section class="panel-section" id="tab-features">
+        <div class="sec-head">
+          <div><h2>特色与粘液附属</h2><p>编辑首页核心特色与 Slimefun 附属矩阵。</p></div>
+          <button class="btn btn-accent" type="button" id="save-features-all">保存本页</button>
+        </div>
+        <div class="card-block">
+          <div style="display:flex;justify-content:space-between;margin-bottom:12px;"><h3 style="margin:0;">核心特色</h3><button class="btn btn-sm" type="button" id="add-feature">+ 添加</button></div>
           <div id="list-features"></div>
         </div>
         <div class="card-block">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-            <h3 style="margin:0;">粘液科技附属生态</h3>
-            <button class="btn btn-sm" type="button" id="add-addon">+ 添加附属</button>
-          </div>
+          <div style="display:flex;justify-content:space-between;margin-bottom:12px;"><h3 style="margin:0;">粘液附属</h3><button class="btn btn-sm" type="button" id="add-addon">+ 添加</button></div>
           <div id="list-addons"></div>
         </div>
       </section>
 
-      <!-- 4. 指南、指令与公约 -->
+      <!-- 7. 指令与公约 -->
       <section class="panel-section" id="tab-guide">
         <div class="sec-head">
-          <div>
-            <h2>新手指南、常用指令与公约</h2>
-            <p>管理玩家入服步骤、一键复制指令列表及服务器规则。</p>
-          </div>
-          <button class="btn btn-accent" type="button" id="save-guide-all">保存本页修改</button>
+          <div><h2>常用指令与社区公约</h2><p>维护首页指令速查与公约手风琴条目。</p></div>
+          <button class="btn btn-accent" type="button" id="save-guide-all">保存本页</button>
         </div>
         <div class="card-block">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-            <h3 style="margin:0;">新手三步指南</h3>
-            <button class="btn btn-sm" type="button" id="add-step">+ 添加步骤</button>
-          </div>
-          <div id="list-steps"></div>
-        </div>
-        <div class="card-block">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-            <h3 style="margin:0;">高频实用指令</h3>
-            <button class="btn btn-sm" type="button" id="add-command">+ 添加指令</button>
-          </div>
+          <div style="display:flex;justify-content:space-between;margin-bottom:12px;"><h3 style="margin:0;">快捷指令</h3><button class="btn btn-sm" type="button" id="add-command">+ 添加</button></div>
           <div id="list-commands"></div>
         </div>
         <div class="card-block">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-            <h3 style="margin:0;">服务器社区公约</h3>
-            <button class="btn btn-sm" type="button" id="add-rule">+ 添加公约</button>
-          </div>
+          <div style="display:flex;justify-content:space-between;margin-bottom:12px;"><h3 style="margin:0;">服务器公约</h3><button class="btn btn-sm" type="button" id="add-rule">+ 添加</button></div>
           <div id="list-rules"></div>
         </div>
       </section>
 
-      <!-- 5. 社区入口 -->
-      <section class="panel-section" id="tab-community">
-        <div class="sec-head">
-          <div>
-            <h2>社区传送门</h2>
-            <p>配置 QQ 群号（复制动作）或论坛、封禁公示、维基等外部链接。</p>
-          </div>
-          <div style="display:flex;gap:8px;">
-            <button class="btn" type="button" id="add-community">+ 新增入口</button>
-            <button class="btn btn-accent" type="button" data-save="community">保存社区入口</button>
-          </div>
-        </div>
-        <div id="list-community"></div>
-      </section>
-
-      <!-- 6. 安全与缓存 -->
+      <!-- 8. 安全与缓存 -->
       <section class="panel-section" id="tab-security">
-        <div class="sec-head">
-          <div>
-            <h2>安全与运维</h2>
-            <p>修改后台管理员账号密码、刷新状态缓存或重置默认配置。</p>
-          </div>
-        </div>
+        <div class="sec-head"><div><h2>安全与缓存</h2><p>更新后台密码或清理本地缓存。</p></div></div>
         <div class="card-block">
           <h3>修改管理员密码</h3>
           <div class="grid-3">
@@ -564,12 +351,11 @@ function ae(string $v): string
           </div>
           <button class="btn btn-primary" type="button" id="btn-change-pwd">更新账号密码</button>
         </div>
-
         <div class="card-block">
-          <h3>缓存与配置维护</h3>
-          <div style="display:flex;flex-wrap:wrap;gap:12px;">
-            <button class="btn" type="button" id="btn-clear-cache">立即清空状态与空岛缓存</button>
-            <button class="btn btn-danger" type="button" id="btn-reset-config">恢复为 config/server.php 默认内容</button>
+          <h3>维护操作</h3>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;">
+            <button class="btn" type="button" id="btn-clear-cache">清空状态与空岛缓存</button>
+            <button class="btn btn-danger" type="button" id="btn-reset-config">重置默认文案配置</button>
           </div>
         </div>
       </section>
@@ -581,13 +367,15 @@ function ae(string $v): string
   <script>
     const CSRF = <?= json_encode($csrf) ?>;
     let STATE = <?= json_encode($config, JSON_UNESCAPED_UNICODE) ?>;
+    let BANS = <?= json_encode($bans, JSON_UNESCAPED_UNICODE) ?>;
+    let POSTS = <?= json_encode($posts, JSON_UNESCAPED_UNICODE) ?>;
 
     function showToast(msg, isErr = false) {
       const el = document.getElementById('toast');
       el.textContent = msg;
       el.className = 'toast show' + (isErr ? ' err' : '');
       clearTimeout(window.__tt);
-      window.__tt = setTimeout(() => el.classList.remove('show'), 2600);
+      window.__tt = setTimeout(() => el.classList.remove('show'), 2500);
     }
 
     async function apiPost(payload) {
@@ -605,11 +393,11 @@ function ae(string $v): string
       return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     }
 
-    function renderList(containerId, items, templateFn, key) {
+    function renderList(containerId, items, tpl, key) {
       const wrap = document.getElementById(containerId);
       if (!wrap) return;
       wrap.innerHTML = items.map((item, i) => `
-        <div class="item-row" data-idx="${i}">
+        <div class="item-row">
           <div class="item-bar">
             <span>#${String(i + 1).padStart(2, '0')}</span>
             <div class="item-ops">
@@ -618,38 +406,95 @@ function ae(string $v): string
               <button type="button" class="btn btn-sm btn-danger" onclick="removeItem('${key}', ${i})">删除</button>
             </div>
           </div>
-          ${templateFn(item, i)}
+          ${tpl(item, i)}
         </div>
       `).join('');
     }
 
     window.moveItem = (key, idx, dir) => {
-      syncDomToState();
+      syncDom();
       const arr = STATE[key];
       const next = idx + dir;
       if (!arr || next < 0 || next >= arr.length) return;
       [arr[idx], arr[next]] = [arr[next], arr[idx]];
       renderAll();
     };
+    window.removeItem = (key, idx) => { syncDom(); STATE[key].splice(idx, 1); renderAll(); };
 
-    window.removeItem = (key, idx) => {
-      syncDomToState();
-      STATE[key].splice(idx, 1);
-      renderAll();
+    function renderBans() {
+      const wrap = document.getElementById('list-bans');
+      if (!BANS.length) {
+        wrap.innerHTML = '<div style="color:var(--muted);font-size:0.84rem;">暂无封禁记录。</div>';
+        return;
+      }
+      wrap.innerHTML = BANS.map(b => `
+        <div class="item-row" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <div>
+            <strong>${esc(b.target_name)}</strong>
+            <span style="color:var(--muted);font-size:0.82rem;margin-left:10px;">${esc(b.reason)}</span>
+            <span style="font-family:var(--mono);font-size:0.72rem;color:${Number(b.active)===1?'#f87171':'#86868b'};margin-left:10px;">
+              [${Number(b.active)===1 ? '生效中' : '已解除'}]
+            </span>
+          </div>
+          <div class="item-ops">
+            ${Number(b.active)===1 ? `<button class="btn btn-sm" onclick="unbanItem(${b.id})">解封</button>` : ''}
+            <button class="btn btn-sm btn-danger" onclick="delBanItem(${b.id})">删除</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    window.unbanItem = async (id) => {
+      try { const r = await apiPost({ action: 'unban', ban_id: id }); BANS = r.bans; renderBans(); showToast(r.message); }
+      catch (e) { showToast(e.message, true); }
+    };
+    window.delBanItem = async (id) => {
+      if (!confirm('确认删除该封禁记录？')) return;
+      try { const r = await apiPost({ action: 'delete_ban', ban_id: id }); BANS = r.bans; renderBans(); showToast(r.message); }
+      catch (e) { showToast(e.message, true); }
+    };
+
+    function renderPosts() {
+      const wrap = document.getElementById('list-forum-posts');
+      if (!POSTS.length) {
+        wrap.innerHTML = '<div style="color:var(--muted);">暂无社区帖子。</div>';
+        return;
+      }
+      wrap.innerHTML = POSTS.map(p => `
+        <div class="item-row" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <div>
+            ${Number(p.is_pinned)===1 ? '<span class="badge" style="margin-right:8px;">置顶</span>' : ''}
+            <a href="/community.php?id=${p.id}" target="_blank" style="font-weight:600;">${esc(p.title)}</a>
+            <span style="color:var(--muted);font-size:0.78rem;margin-left:10px;">作者: ${esc(p.author_name)} · ${p.reply_count} 回复</span>
+          </div>
+          <div class="item-ops">
+            <button class="btn btn-sm" onclick="pinPost(${p.id})">${Number(p.is_pinned)===1 ? '取消置顶' : '置顶'}</button>
+            <button class="btn btn-sm btn-danger" onclick="delPost(${p.id})">删除</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    window.pinPost = async (id) => {
+      try { const r = await apiPost({ action: 'toggle_pin_post', post_id: id }); POSTS = r.posts; renderPosts(); showToast(r.message); }
+      catch (e) { showToast(e.message, true); }
+    };
+    window.delPost = async (id) => {
+      if (!confirm('确认删除此帖？')) return;
+      try { const r = await apiPost({ action: 'delete_post', post_id: id }); POSTS = r.posts; renderPosts(); showToast(r.message); }
+      catch (e) { showToast(e.message, true); }
     };
 
     function renderAll() {
-      // 公告
-      renderList('list-announcements', STATE.announcements || [], (a) => `
+      renderList('list-announcements', STATE.announcements || [], a => `
         <div class="grid-3">
           <div class="field"><label>日期</label><input class="input" data-f="date" value="${esc(a.date)}"></div>
-          <div class="field"><label>标签（NEW / UPDATE / EVENT）</label><input class="input" data-f="tag" value="${esc(a.tag)}"></div>
-          <div class="field"><label>公告标题</label><input class="input" data-f="title" value="${esc(a.title)}"></div>
+          <div class="field"><label>标签</label><input class="input" data-f="tag" value="${esc(a.tag)}"></div>
+          <div class="field"><label>标题</label><input class="input" data-f="title" value="${esc(a.title)}"></div>
         </div>
-        <div class="field" style="margin-bottom:0;"><label>公告详情</label><textarea class="textarea" data-f="desc">${esc(a.desc)}</textarea></div>
+        <div class="field" style="margin:0;"><label>内容</label><textarea class="textarea" data-f="desc">${esc(a.desc)}</textarea></div>
       `, 'announcements');
 
-      // 基础字段
       document.getElementById('hero-eyebrow').value = STATE.hero?.eyebrow || '';
       document.getElementById('hero-headline').value = STATE.hero?.headline || '';
       document.getElementById('hero-subtitle').value = STATE.hero?.subtitle || '';
@@ -666,86 +511,62 @@ function ae(string $v): string
       document.getElementById('site-repo_url').value = STATE.site?.repo_url || '';
       document.getElementById('site-year').value = STATE.site?.year || '';
 
-      renderList('list-statements', STATE.statements || [], (s) => `
+      renderList('list-statements', STATE.statements || [], s => `
         <div class="grid-2">
           <div class="field"><label>眉标</label><input class="input" data-f="eyebrow" value="${esc(s.eyebrow)}"></div>
-          <div class="field"><label>大标题（含“粘液科技 / 粘液空岛”自动呼吸渐变）</label><input class="input" data-f="title" value="${esc(s.title)}"></div>
+          <div class="field"><label>滚动标题（含“粘液科技/粘液空岛”自动呼吸渐变）</label><input class="input" data-f="title" value="${esc(s.title)}"></div>
         </div>
-        <div class="field" style="margin-bottom:0;"><label>补充描述</label><input class="input" data-f="desc" value="${esc(s.desc)}"></div>
+        <div class="field" style="margin:0;"><label>副文案</label><input class="input" data-f="desc" value="${esc(s.desc)}"></div>
       `, 'statements');
 
-      renderList('list-features', STATE.features || [], (f) => `
+      renderList('list-features', STATE.features || [], f => `
         <div class="grid-3">
-          <div class="field"><label>编号</label><input class="input" data-f="index" value="${esc(f.index)}"></div>
-          <div class="field"><label>英文标签</label><input class="input" data-f="tag" value="${esc(f.tag)}"></div>
-          <div class="field"><label>特色标题</label><input class="input" data-f="title" value="${esc(f.title)}"></div>
+          <div class="field"><label>序号</label><input class="input" data-f="index" value="${esc(f.index)}"></div>
+          <div class="field"><label>标签</label><input class="input" data-f="tag" value="${esc(f.tag)}"></div>
+          <div class="field"><label>标题</label><input class="input" data-f="title" value="${esc(f.title)}"></div>
         </div>
-        <div class="field" style="margin-bottom:0;"><label>说明文案</label><textarea class="textarea" data-f="desc">${esc(f.desc)}</textarea></div>
+        <div class="field" style="margin:0;"><label>描述</label><textarea class="textarea" data-f="desc">${esc(f.desc)}</textarea></div>
       `, 'features');
 
-      renderList('list-addons', STATE.addons || [], (a) => `
+      renderList('list-addons', STATE.addons || [], a => `
         <div class="grid-2">
-          <div class="field"><label>附属名称</label><input class="input" data-f="name" value="${esc(a.name)}"></div>
+          <div class="field"><label>名称</label><input class="input" data-f="name" value="${esc(a.name)}"></div>
           <div class="field"><label>分类</label><input class="input" data-f="category" value="${esc(a.category)}"></div>
         </div>
-        <div class="field" style="margin-bottom:0;"><label>简介</label><input class="input" data-f="desc" value="${esc(a.desc)}"></div>
+        <div class="field" style="margin:0;"><label>说明</label><input class="input" data-f="desc" value="${esc(a.desc)}"></div>
       `, 'addons');
 
-      renderList('list-steps', STATE.steps || [], (s) => `
+      renderList('list-commands', STATE.commands || [], c => `
         <div class="grid-2">
-          <div class="field"><label>步骤序号</label><input class="input" data-f="num" value="${esc(s.num)}"></div>
-          <div class="field"><label>标题</label><input class="input" data-f="title" value="${esc(s.title)}"></div>
-        </div>
-        <div class="field" style="margin-bottom:0;"><label>说明</label><input class="input" data-f="desc" value="${esc(s.desc)}"></div>
-      `, 'steps');
-
-      renderList('list-commands', STATE.commands || [], (c) => `
-        <div class="grid-2">
-          <div class="field" style="margin-bottom:0;"><label>指令</label><input class="input" data-f="cmd" value="${esc(c.cmd)}"></div>
-          <div class="field" style="margin-bottom:0;"><label>用途说明</label><input class="input" data-f="desc" value="${esc(c.desc)}"></div>
+          <div class="field" style="margin:0;"><label>指令</label><input class="input" data-f="cmd" value="${esc(c.cmd)}"></div>
+          <div class="field" style="margin:0;"><label>说明</label><input class="input" data-f="desc" value="${esc(c.desc)}"></div>
         </div>
       `, 'commands');
 
-      renderList('list-rules', STATE.rules || [], (r) => `
-        <div class="field"><label>规则标题</label><input class="input" data-f="title" value="${esc(r.title)}"></div>
-        <div class="field" style="margin-bottom:0;"><label>细则</label><textarea class="textarea" data-f="desc">${esc(r.desc)}</textarea></div>
+      renderList('list-rules', STATE.rules || [], r => `
+        <div class="field"><label>标题</label><input class="input" data-f="title" value="${esc(r.title)}"></div>
+        <div class="field" style="margin:0;"><label>细则</label><textarea class="textarea" data-f="desc">${esc(r.desc)}</textarea></div>
       `, 'rules');
 
-      renderList('list-community', STATE.community || [], (c) => `
-        <div class="grid-2">
-          <div class="field"><label>名称</label><input class="input" data-f="name" value="${esc(c.name)}"></div>
-          <div class="field"><label>副说明</label><input class="input" data-f="label" value="${esc(c.label)}"></div>
-        </div>
-        <div class="grid-2">
-          <div class="field" style="margin-bottom:0;">
-            <label>点击行为</label>
-            <select class="select" data-f="action">
-              <option value="link" ${c.action !== 'copy' ? 'selected' : ''}>跳转外链</option>
-              <option value="copy" ${c.action === 'copy' ? 'selected' : ''}>一键复制（如 QQ 群号）</option>
-            </select>
-          </div>
-          <div class="field" style="margin-bottom:0;"><label>链接 URL 或复制值</label><input class="input" data-f="value" value="${esc(c.value)}"></div>
-        </div>
-      `, 'community');
+      renderBans();
+      renderPosts();
     }
 
-    function collectList(containerId) {
-      return Array.from(document.querySelectorAll(`#${containerId} .item-row`)).map((row) => {
-        const obj = {};
-        row.querySelectorAll('[data-f]').forEach((el) => { obj[el.dataset.f] = el.value; });
-        return obj;
+    function collect(id) {
+      return Array.from(document.querySelectorAll(`#${id} .item-row`)).map(row => {
+        const o = {};
+        row.querySelectorAll('[data-f]').forEach(el => { o[el.dataset.f] = el.value; });
+        return o;
       });
     }
 
-    function syncDomToState() {
-      STATE.announcements = collectList('list-announcements');
-      STATE.statements = collectList('list-statements');
-      STATE.features = collectList('list-features');
-      STATE.addons = collectList('list-addons');
-      STATE.steps = collectList('list-steps');
-      STATE.commands = collectList('list-commands');
-      STATE.rules = collectList('list-rules');
-      STATE.community = collectList('list-community');
+    function syncDom() {
+      STATE.announcements = collect('list-announcements');
+      STATE.statements = collect('list-statements');
+      STATE.features = collect('list-features');
+      STATE.addons = collect('list-addons');
+      STATE.commands = collect('list-commands');
+      STATE.rules = collect('list-rules');
       STATE.hero = {
         eyebrow: document.getElementById('hero-eyebrow').value,
         headline: document.getElementById('hero-headline').value,
@@ -771,10 +592,9 @@ function ae(string $v): string
       };
     }
 
-    // 侧边栏切换
-    document.querySelectorAll('.tab-btn').forEach((btn) => {
+    document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        syncDomToState();
+        syncDom();
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
         document.querySelectorAll('.panel-section').forEach(s => s.classList.remove('active'));
         btn.classList.add('active');
@@ -782,90 +602,77 @@ function ae(string $v): string
       });
     });
 
-    // 新增条目按钮
-    document.getElementById('add-announcement').onclick = () => {
-      syncDomToState();
-      const today = new Date().toISOString().slice(0, 10);
-      STATE.announcements.unshift({ date: today, tag: 'NEW', title: '', desc: '' });
-      renderAll();
-    };
-    document.getElementById('add-feature').onclick = () => {
-      syncDomToState();
-      STATE.features.push({ index: String(STATE.features.length + 1).padStart(2, '0'), tag: 'FEATURE', title: '', desc: '' });
-      renderAll();
-    };
-    document.getElementById('add-addon').onclick = () => {
-      syncDomToState();
-      STATE.addons.push({ name: '', category: '粘液附属', desc: '' });
-      renderAll();
-    };
-    document.getElementById('add-step').onclick = () => {
-      syncDomToState();
-      STATE.steps.push({ num: String(STATE.steps.length + 1).padStart(2, '0'), title: '', desc: '' });
-      renderAll();
-    };
-    document.getElementById('add-command').onclick = () => {
-      syncDomToState();
-      STATE.commands.push({ cmd: '/', desc: '' });
-      renderAll();
-    };
-    document.getElementById('add-rule').onclick = () => {
-      syncDomToState();
-      STATE.rules.push({ title: '', desc: '' });
-      renderAll();
-    };
-    document.getElementById('add-community').onclick = () => {
-      syncDomToState();
-      STATE.community.push({ name: '', label: '', action: 'link', value: 'https://' });
-      renderAll();
-    };
+    document.getElementById('add-announcement').onclick = () => { syncDom(); STATE.announcements.unshift({ date: new Date().toISOString().slice(0, 10), tag: 'NEW', title: '', desc: '' }); renderAll(); };
+    document.getElementById('add-feature').onclick = () => { syncDom(); STATE.features.push({ index: '05', tag: 'FEATURE', title: '', desc: '' }); renderAll(); };
+    document.getElementById('add-addon').onclick = () => { syncDom(); STATE.addons.push({ name: '', category: '扩展', desc: '' }); renderAll(); };
+    document.getElementById('add-command').onclick = () => { syncDom(); STATE.commands.push({ cmd: '/', desc: '' }); renderAll(); };
+    document.getElementById('add-rule').onclick = () => { syncDom(); STATE.rules.push({ title: '', desc: '' }); renderAll(); };
 
-    // 单区块保存
-    document.querySelectorAll('[data-save]').forEach((btn) => {
+    document.querySelectorAll('[data-save]').forEach(btn => {
       btn.addEventListener('click', async () => {
-        syncDomToState();
+        syncDom();
         const sec = btn.dataset.save;
-        try {
-          const r = await apiPost({ action: 'save_section', section: sec, data: STATE[sec] });
-          STATE[sec] = r.data;
-          renderAll();
-          showToast(r.message);
-        } catch (e) { showToast(e.message, true); }
+        try { const r = await apiPost({ action: 'save_section', section: sec, data: STATE[sec] }); STATE[sec] = r.data; renderAll(); showToast(r.message); }
+        catch (e) { showToast(e.message, true); }
       });
     });
 
-    // 组合保存
     document.getElementById('save-general').onclick = async () => {
-      syncDomToState();
+      syncDom();
       try {
         await apiPost({ action: 'save_section', section: 'hero', data: STATE.hero });
         await apiPost({ action: 'save_section', section: 'statements', data: STATE.statements });
         await apiPost({ action: 'save_section', section: 'server', data: STATE.server });
         await apiPost({ action: 'save_section', section: 'site', data: STATE.site });
-        showToast('站点与服务器配置已保存并立即生效。');
+        showToast('已保存首页与服务器设置。');
       } catch (e) { showToast(e.message, true); }
     };
 
     document.getElementById('save-features-all').onclick = async () => {
-      syncDomToState();
+      syncDom();
       try {
         await apiPost({ action: 'save_section', section: 'features', data: STATE.features });
         await apiPost({ action: 'save_section', section: 'addons', data: STATE.addons });
-        showToast('特色与粘液附属已保存。');
+        showToast('已保存特色与附属。');
       } catch (e) { showToast(e.message, true); }
     };
 
     document.getElementById('save-guide-all').onclick = async () => {
-      syncDomToState();
+      syncDom();
       try {
-        await apiPost({ action: 'save_section', section: 'steps', data: STATE.steps });
         await apiPost({ action: 'save_section', section: 'commands', data: STATE.commands });
         await apiPost({ action: 'save_section', section: 'rules', data: STATE.rules });
-        showToast('指南、指令与公约已保存。');
+        showToast('已保存指令与公约。');
       } catch (e) { showToast(e.message, true); }
     };
 
-    // 安全与缓存
+    document.getElementById('btn-add-ban').onclick = async () => {
+      try {
+        const r = await apiPost({
+          action: 'add_ban',
+          target_name: document.getElementById('ban-name').value,
+          duration_hours: document.getElementById('ban-hours').value,
+          reason: document.getElementById('ban-reason').value,
+        });
+        BANS = r.bans;
+        document.getElementById('ban-name').value = '';
+        document.getElementById('ban-hours').value = '';
+        document.getElementById('ban-reason').value = '';
+        renderBans();
+        showToast(r.message);
+      } catch (e) { showToast(e.message, true); }
+    };
+
+    document.getElementById('btn-rotate-key').onclick = async () => {
+      if (!confirm('重置后旧 API Key 将立即失效，确认生成新密钥？')) return;
+      try {
+        const r = await apiPost({ action: 'rotate_plugin_key' });
+        document.getElementById('plugin-api-key').value = r.plugin.api_key;
+        document.getElementById('plugin-hmac').value = r.plugin.hmac_secret;
+        showToast(r.message);
+      } catch (e) { showToast(e.message, true); }
+    };
+
     document.getElementById('btn-change-pwd').onclick = async () => {
       try {
         const r = await apiPost({
@@ -881,20 +688,14 @@ function ae(string $v): string
     };
 
     document.getElementById('btn-clear-cache').onclick = async () => {
-      try {
-        const r = await apiPost({ action: 'clear_cache' });
-        showToast(r.message);
-      } catch (e) { showToast(e.message, true); }
+      try { const r = await apiPost({ action: 'clear_cache' }); showToast(r.message); }
+      catch (e) { showToast(e.message, true); }
     };
 
     document.getElementById('btn-reset-config').onclick = async () => {
-      if (!confirm('确认恢复为 config/server.php 中的默认内容？此操作将清空后台覆盖数据。')) return;
-      try {
-        const r = await apiPost({ action: 'reset_content' });
-        STATE = r.config;
-        renderAll();
-        showToast(r.message);
-      } catch (e) { showToast(e.message, true); }
+      if (!confirm('确认恢复默认站点文案配置？')) return;
+      try { const r = await apiPost({ action: 'reset_content' }); STATE = r.config; renderAll(); showToast(r.message); }
+      catch (e) { showToast(e.message, true); }
     };
 
     renderAll();

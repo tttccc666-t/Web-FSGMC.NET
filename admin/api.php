@@ -7,6 +7,8 @@ header('Cache-Control: no-store');
 
 require_once __DIR__ . '/../src/AdminAuth.php';
 require_once __DIR__ . '/../src/ContentStore.php';
+require_once __DIR__ . '/../src/Database.php';
+require_once __DIR__ . '/../src/CommunityStore.php';
 
 AdminAuth::bootSession();
 
@@ -46,16 +48,81 @@ try {
         if (!is_array($data)) {
             throw new InvalidArgumentException('提交的数据格式不正确。');
         }
-
         $clean = sanitizeSection($section, $data);
         ContentStore::saveSection($section, $clean);
-
-        // 若修改了服务器连接配置，顺便清理状态缓存使其立即生效
         if ($section === 'server') {
             @unlink(__DIR__ . '/../storage/cache/status.json');
         }
+        echo json_encode(['ok' => true, 'message' => '保存成功，已同步至前台。', 'data' => $clean], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
 
-        echo json_encode(['ok' => true, 'message' => '保存成功，已立即同步至前台。', 'data' => $clean], JSON_UNESCAPED_UNICODE);
+    if ($action === 'add_ban') {
+        $hours = isset($body['duration_hours']) && $body['duration_hours'] !== '' ? (float) $body['duration_hours'] : 0.0;
+        $exp = $hours > 0 ? (int) round(time() + $hours * 3600) : null;
+        CommunityStore::addBan(
+            (string) ($body['target_name'] ?? ''),
+            (string) ($body['reason'] ?? ''),
+            (string) (AdminAuth::currentUser() ?: 'Admin'),
+            $exp,
+            '',
+            'web'
+        );
+        echo json_encode([
+            'ok'      => true,
+            'message' => '封禁记录已发布至封禁公示。',
+            'bans'    => CommunityStore::listBans(null, 'all', 1, 50)['items'],
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'unban') {
+        CommunityStore::unban((int) ($body['ban_id'] ?? 0), '后台解除封禁');
+        echo json_encode([
+            'ok'      => true,
+            'message' => '该记录已标记为解封。',
+            'bans'    => CommunityStore::listBans(null, 'all', 1, 50)['items'],
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'delete_ban') {
+        CommunityStore::deleteBan((int) ($body['ban_id'] ?? 0));
+        echo json_encode([
+            'ok'      => true,
+            'message' => '封禁记录已删除。',
+            'bans'    => CommunityStore::listBans(null, 'all', 1, 50)['items'],
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'toggle_pin_post') {
+        CommunityStore::togglePinPost((int) ($body['post_id'] ?? 0));
+        echo json_encode([
+            'ok'      => true,
+            'message' => '帖子置顶状态已切换。',
+            'posts'   => CommunityStore::listPosts(null, 1, 50)['items'],
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'delete_post') {
+        CommunityStore::deletePost((int) ($body['post_id'] ?? 0));
+        echo json_encode([
+            'ok'      => true,
+            'message' => '帖子已删除。',
+            'posts'   => CommunityStore::listPosts(null, 1, 50)['items'],
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'rotate_plugin_key') {
+        $creds = Database::rotatePluginCredentials();
+        echo json_encode([
+            'ok'      => true,
+            'message' => '已重新生成插件通讯密钥，请同步更新服务端插件配置。',
+            'plugin'  => $creds,
+        ], JSON_UNESCAPED_UNICODE);
         exit;
     }
 
@@ -71,7 +138,7 @@ try {
     if ($action === 'reset_content') {
         ContentStore::reset();
         @unlink(__DIR__ . '/../storage/cache/status.json');
-        echo json_encode(['ok' => true, 'message' => '已恢复默认站点配置。', 'config' => ContentStore::load()], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['ok' => true, 'message' => '已恢复默认站点文案配置。', 'config' => ContentStore::load()], JSON_UNESCAPED_UNICODE);
         exit;
     }
 
@@ -93,8 +160,6 @@ try {
 }
 
 /**
- * 严格清洗后台提交的区块数据结构
- *
  * @param array<string, mixed> $data
  * @return array<string, mixed>
  */
@@ -115,7 +180,7 @@ function sanitizeSection(string $section, array $data): array
         ],
         'hero' => [
             'eyebrow'  => $str($data['eyebrow'] ?? '', 120),
-            'headline' => $str($data['headline'] ?? 'FSGMC.NET', 120),
+            'headline' => $str($data['headline'] ?? '纯粹的 粘液空岛。', 120),
             'subtitle' => $str($data['subtitle'] ?? '', 400),
         ],
         'server' => [
