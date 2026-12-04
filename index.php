@@ -23,7 +23,6 @@ try {
 
 $recentPosts = CommunityStore::listPosts(null, 1, 4)['items'];
 
-// 组装顶部 Sticky 剧场随滚动切换的 4 幕标题
 $slides = [
     [
         'eyebrow' => (string) ($hero['eyebrow'] ?? 'FSGMC.NET · JAVA EDITION'),
@@ -44,12 +43,12 @@ foreach (array_slice($statements, 0, 3) as $st) {
 renderSiteHeader($config, 'home');
 ?>
 
-<!-- ==================== 顶部 400vh Sticky 演进剧场（定轴不乱晃 + 随滚动切换文字） ==================== -->
+<!-- ==================== 顶部 400vh Sticky 穿梭演进剧场（极深纯净黑曜石底色，零粒子噪点） ==================== -->
 <section class="hero-theater" id="hero-theater">
   <div class="theater-sticky" id="top">
     <canvas id="skyblock-canvas" aria-hidden="true"></canvas>
 
-    <!-- 上半屏开阔留白：随滚动平滑淡入淡出切换多幕标题 -->
+    <!-- 上半屏纯净留白：随滚动平滑切换 4 幕标题 -->
     <div class="theater-overlay">
       <div class="slide-stack">
         <?php foreach ($slides as $idx => $sl): ?>
@@ -70,7 +69,7 @@ renderSiteHeader($config, 'home');
                 >
                   复制 <?= e((string) $server['address']) ?>
                 </button>
-                <a class="link-more" href="#content-start">了解详情 ↓</a>
+                <a class="link-more" href="#content-start">向下探索 ↓</a>
               </div>
             <?php else: ?>
               <h2><?= renderBreathingHeading($sl['title']) ?></h2>
@@ -81,27 +80,29 @@ renderSiteHeader($config, 'home');
       </div>
     </div>
 
-    <!-- 底部极简滚动幕次进度条 -->
-    <div class="theater-progress" aria-hidden="true">
-      <?php foreach ($slides as $_): ?>
-        <span class="prog-tick"><span class="prog-tick-fill"></span></span>
+    <!-- 底部可点击幕次进度指示器 -->
+    <div class="theater-progress" aria-label="滚动画幕进度">
+      <?php foreach ($slides as $i => $_): ?>
+        <button type="button" class="prog-tick" aria-label="跳转至第 <?= $i + 1 ?> 幕">
+          <span class="prog-tick-fill"></span>
+        </button>
       <?php endforeach; ?>
       <span class="scroll-hint-text">SCROLL</span>
     </div>
   </div>
 </section>
 
-<!-- ==================== 正文实心深色内容区 ==================== -->
+<!-- ==================== 正文实心深色 Bento 内容区 ==================== -->
 <main class="home-content" id="content-start">
-  <!-- 01. 实时服务器脉搏条（在线 / TPS / MSPT / 今日活跃 DAU） -->
+  <!-- 01. 实时服务器脉搏 Bento 卡片 -->
   <section class="section">
-    <div class="container">
+    <div class="container reveal-up">
       <div class="section-head">
         <div>
           <h2>实时运行脉搏</h2>
           <p class="section-sub">由服务端插件与状态协议实时驱动，透明展示每一刻性能表现。</p>
         </div>
-        <a class="link-more" href="/status.php">查看完整监控图表 ›</a>
+        <a class="link-more" href="/status.php">查看监控趋势 ›</a>
       </div>
 
       <div class="pulse-grid">
@@ -118,7 +119,7 @@ renderSiteHeader($config, 'home');
         <div class="pulse-cell">
           <span class="pulse-label">单刻耗时 MSPT</span>
           <span class="pulse-val" id="pulse-mspt">—</span>
-          <span class="pulse-note">低于 50ms 即流畅不掉刻</span>
+          <span class="pulse-note">低于 50ms 即稳定满刻</span>
         </div>
         <div class="pulse-cell">
           <span class="pulse-label">今日活跃玩家 (DAU)</span>
@@ -129,20 +130,21 @@ renderSiteHeader($config, 'home');
     </div>
   </section>
 
-  <!-- 02. 核心特色与粘液科技生态 -->
+  <!-- 02. 核心特色与粘液科技生态 Bento -->
   <section class="section">
-    <div class="container">
+    <div class="container reveal-up">
       <div class="section-head">
         <div>
           <h2>全系 <span class="sf-breath">粘液科技</span> 体验</h2>
           <p class="section-sub">平衡调校的附属矩阵与纯粹空岛环境，免装任何客户端 Mod。</p>
         </div>
-        <a class="link-more" href="/account.php">游戏内绑定账号 ›</a>
+        <a class="link-more" href="/leaderboard.php">查看空岛排行 ›</a>
       </div>
 
       <div class="feature-grid">
-        <?php foreach ($config['features'] as $feat): ?>
+        <?php foreach ($config['features'] as $idx => $feat): ?>
           <article class="feature-cell">
+            <span class="feature-num"><?= e((string) ($feat['index'] ?? sprintf('%02d', $idx + 1))) ?> · <?= e((string) ($feat['tag'] ?? '')) ?></span>
             <h3><?= e((string) ($feat['title'] ?? '')) ?></h3>
             <p><?= e((string) ($feat['desc'] ?? '')) ?></p>
           </article>
@@ -163,13 +165,13 @@ renderSiteHeader($config, 'home');
     </div>
   </section>
 
-  <!-- 03. 最新公告 & 玩家社区热帖（全站内置，无需外跳） -->
+  <!-- 03. 最新公告 & 玩家社区热帖 -->
   <section class="section">
-    <div class="container">
+    <div class="container reveal-up">
       <div class="dual-grid">
         <div>
-          <div class="section-head" style="margin-bottom:24px;">
-            <h2 style="font-size:1.5rem;">最新公告</h2>
+          <div class="section-head" style="margin-bottom:20px;">
+            <h2 style="font-size:1.45rem;">最新公告</h2>
           </div>
           <div class="list-clean">
             <?php foreach ($config['announcements'] as $item): ?>
@@ -185,9 +187,9 @@ renderSiteHeader($config, 'home');
         </div>
 
         <div>
-          <div class="section-head" style="margin-bottom:24px;">
-            <h2 style="font-size:1.5rem;">玩家社区动态</h2>
-            <a class="link-more" href="/community.php">进入社区发帖 ›</a>
+          <div class="section-head" style="margin-bottom:20px;">
+            <h2 style="font-size:1.45rem;">玩家社区动态</h2>
+            <a class="link-more" href="/post-create.php">+ 发布新帖 ›</a>
           </div>
           <div class="list-clean">
             <?php foreach ($recentPosts as $post): ?>
@@ -206,11 +208,11 @@ renderSiteHeader($config, 'home');
   </section>
 
   <!-- 04. 常用指令速查 & 折叠社区公约 -->
-  <section class="section" style="border-bottom:none;">
-    <div class="container">
+  <section class="section">
+    <div class="container reveal-up">
       <div class="dual-grid">
         <div>
-          <h3 style="margin:0 0 18px;font-size:1.3rem;">常用指令 · 点击复制</h3>
+          <h3 style="margin:0 0 18px;font-size:1.25rem;letter-spacing:-0.02em;">常用指令 · 点击复制</h3>
           <div class="list-clean">
             <?php foreach ($config['commands'] as $cmd): ?>
               <button
@@ -228,7 +230,7 @@ renderSiteHeader($config, 'home');
 
         <div>
           <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:18px;">
-            <h3 style="margin:0;font-size:1.3rem;">服务器公约</h3>
+            <h3 style="margin:0;font-size:1.25rem;letter-spacing:-0.02em;">服务器公约</h3>
             <a class="link-more" href="/banlist.php" style="font-size:0.82rem;">封禁公示 ›</a>
           </div>
           <div class="list-clean">
@@ -236,7 +238,7 @@ renderSiteHeader($config, 'home');
               <details class="acc-item"<?= $idx === 0 ? ' open' : '' ?>>
                 <summary>
                   <span><?= e((string) ($rule['title'] ?? '')) ?></span>
-                  <span style="color:var(--text-tertiary);">+</span>
+                  <span class="acc-plus" aria-hidden="true">+</span>
                 </summary>
                 <p class="acc-body"><?= e((string) ($rule['desc'] ?? '')) ?></p>
               </details>

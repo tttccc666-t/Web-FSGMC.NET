@@ -43,6 +43,7 @@ renderSiteHeader($config, 'leaderboard', '空岛与粘液排行');
           <div style="font-size:0.86rem;">服务端插件接入 <code>/api/plugin/island-showcase.php</code> 后将在此实时展示全服顶级空岛。</div>
         </div>
       <?php else: ?>
+        <div class="table-wrap">
         <table class="data-table">
           <thead>
             <tr>
@@ -85,12 +86,14 @@ renderSiteHeader($config, 'leaderboard', '空岛与粘液排行');
             <?php endforeach; ?>
           </tbody>
         </table>
+        </div>
       <?php endif; ?>
 
     <?php elseif ($tab === 'slimefun'): ?>
       <?php if (!$topPlayers): ?>
         <div class="panel" style="text-align:center;padding:56px 24px;color:var(--text-secondary);">暂无已同步玩家档案数据。</div>
       <?php else: ?>
+        <div class="table-wrap">
         <table class="data-table">
           <thead>
             <tr>
@@ -123,6 +126,7 @@ renderSiteHeader($config, 'leaderboard', '空岛与粘液排行');
             <?php endforeach; ?>
           </tbody>
         </table>
+        </div>
       <?php endif; ?>
 
     <?php else: ?>

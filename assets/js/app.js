@@ -10,7 +10,7 @@ export function showToast(msg) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
 }
 
-async function copyText(text, label) {
+async function copyText(text, label, triggerEl) {
   try {
     if (navigator.clipboard && window.isSecureContext) {
       await navigator.clipboard.writeText(text);
@@ -25,6 +25,16 @@ async function copyText(text, label) {
       ta.remove();
     }
     showToast(label ? `已复制${label}：${text}` : `已复制：${text}`);
+
+    if (triggerEl && triggerEl.classList.contains('nav-copy')) {
+      const orig = triggerEl.textContent;
+      triggerEl.textContent = '已复制 ✓';
+      triggerEl.classList.add('copied');
+      setTimeout(() => {
+        triggerEl.textContent = orig;
+        triggerEl.classList.remove('copied');
+      }, 1500);
+    }
   } catch {
     showToast(`请手动复制：${text}`);
   }
@@ -43,13 +53,48 @@ function enhanceBreathingHeadings() {
   });
 }
 
-/* ---------- 首页 Sticky 穿梭运镜剧场（带强制版本号防旧模块缓存） ---------- */
+/* ---------- 移动端汉堡抽屉导航 ---------- */
+function setupMobileNav() {
+  const burger = document.getElementById('nav-burger');
+  const drawer = document.getElementById('mobile-drawer');
+  if (!burger || !drawer) return;
+
+  burger.addEventListener('click', () => {
+    const open = drawer.hidden;
+    drawer.hidden = !open;
+    burger.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+}
+
+/* ---------- 滚动渐入微动效 ---------- */
+function setupRevealAnimations() {
+  const els = document.querySelectorAll('.reveal-up');
+  if (!els.length) return;
+  if (!('IntersectionObserver' in window)) {
+    els.forEach((el) => el.classList.add('is-visible'));
+    return;
+  }
+  const io = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-visible');
+          io.unobserve(entry.target);
+        }
+      }
+    },
+    { threshold: 0.12 }
+  );
+  els.forEach((el) => io.observe(el));
+}
+
+/* ---------- 首页 Sticky 穿梭运镜剧场 ---------- */
 async function initHomepageTheater() {
   const theater = document.getElementById('hero-theater');
   const canvas = document.getElementById('skyblock-canvas');
   if (!theater || !canvas) return;
 
-  const ver = window.__ASSET_VER__ || '20261204v6';
+  const ver = window.__ASSET_VER__ || '20261204v7';
   const { SkyblockScene } = await import(`./scene.js?v=${encodeURIComponent(ver)}`);
 
   let starterData = window.__FSGMC_ISLAND__ || null;
@@ -63,7 +108,20 @@ async function initHomepageTheater() {
   }
 
   const slides = Array.from(document.querySelectorAll('.hero-slide'));
+  const tickBtns = Array.from(document.querySelectorAll('.prog-tick'));
   const ticks = Array.from(document.querySelectorAll('.prog-tick-fill'));
+
+  // 点击底部幕次进度条直接平滑滚动定位至对应幕次
+  tickBtns.forEach((btn, idx) => {
+    btn.addEventListener('click', () => {
+      const scrollable = Math.max(1, theater.offsetHeight - window.innerHeight);
+      const targetP = slides.length > 1 ? (idx + 0.35) / slides.length : 0;
+      window.scrollTo({
+        top: theater.offsetTop + Math.min(1, targetP) * scrollable,
+        behavior: 'smooth',
+      });
+    });
+  });
 
   const updateSlides = (p) => {
     const n = slides.length;
@@ -89,13 +147,13 @@ async function initHomepageTheater() {
         } else {
           const outT = (local - 0.72) / 0.28;
           alpha = 1 - outT;
-          y = -outT * 18;
+          y = -outT * 16;
         }
       } else if (i === n - 1 && p >= segStart) {
         if (local < 0.25) {
           const inT = local / 0.25;
           alpha = inT;
-          y = (1 - inT) * 18;
+          y = (1 - inT) * 16;
         } else {
           alpha = 1;
           y = 0;
@@ -104,14 +162,14 @@ async function initHomepageTheater() {
         if (local < 0.24) {
           const inT = local / 0.24;
           alpha = inT;
-          y = (1 - inT) * 18;
+          y = (1 - inT) * 16;
         } else if (local <= 0.76) {
           alpha = 1;
           y = 0;
         } else {
           const outT = (local - 0.76) / 0.24;
           alpha = 1 - outT;
-          y = -outT * 18;
+          y = -outT * 16;
         }
       }
 
@@ -192,7 +250,7 @@ async function refreshGlobalTelemetry() {
 
     setEl('pulse-online', online ? `${pOn} / ${pMax}` : '离线');
     setEl('pulse-tps', d.metrics?.tps_1m != null ? d.metrics.tps_1m.toFixed(2) : (online ? '20.0*' : '—'));
-    setEl('pulse-mspt', d.metrics?.mspt != null ? `${d.metrics.mspt.toFixed(1)} ms` : (d.latency ? `${d.latency} ms (Ping)` : '待接入'));
+    setEl('pulse-mspt', d.metrics?.mspt != null ? `${d.metrics.mspt.toFixed(1)} ms` : (d.latency ? `${d.latency} ms` : '待接入'));
     setEl('pulse-dau', String(d.metrics?.dau ?? pOn));
   } catch {
     // 静默降级
@@ -201,11 +259,13 @@ async function refreshGlobalTelemetry() {
 
 document.querySelectorAll('[data-copy]').forEach((el) => {
   el.addEventListener('click', () => {
-    copyText(el.dataset.copy, el.dataset.copyLabel || '');
+    copyText(el.dataset.copy, el.dataset.copyLabel || '', el);
   });
 });
 
 enhanceBreathingHeadings();
+setupMobileNav();
+setupRevealAnimations();
 initHomepageTheater();
 refreshGlobalTelemetry();
 setInterval(refreshGlobalTelemetry, 30000);

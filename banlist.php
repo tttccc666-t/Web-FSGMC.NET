@@ -47,6 +47,7 @@ renderSiteHeader($config, 'banlist', '封禁公示');
         <div style="font-size:0.86rem;">全服秩序良好，感谢每一位遵守社区公约的岛主。</div>
       </div>
     <?php else: ?>
+      <div class="table-wrap">
       <table class="data-table">
         <thead>
           <tr>
@@ -91,6 +92,7 @@ renderSiteHeader($config, 'banlist', '封禁公示');
           <?php endforeach; ?>
         </tbody>
       </table>
+      </div>
     <?php endif; ?>
   </div>
 </main>

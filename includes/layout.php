@@ -6,7 +6,7 @@ require_once __DIR__ . '/../src/PlayerAuth.php';
 
 PlayerAuth::bootSession();
 
-const FSGMC_ASSET_VER = '20261204v6';
+const FSGMC_ASSET_VER = '20261204v7';
 
 function e(string $text): string
 {
@@ -30,8 +30,6 @@ function formatTimeAgo(int $ts): string
 }
 
 /**
- * 渲染全站统一头部与导航栏（开发文档已移至页脚，导航栏保持纯净）
- *
  * @param array<string, mixed> $config
  */
 function renderSiteHeader(array $config, string $activePage = 'home', ?string $pageTitle = null): void
@@ -43,7 +41,7 @@ function renderSiteHeader(array $config, string $activePage = 'home', ?string $p
 
     $faviconSvg = rawurlencode(
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
-        . '<rect width="32" height="32" rx="7" fill="#090a0d"/>'
+        . '<rect width="32" height="32" rx="7" fill="#040507"/>'
         . '<polygon points="16,5 26,10.5 16,16 6,10.5" fill="#6ee7b7"/>'
         . '<polygon points="6,10.5 16,16 16,27 6,21.5" fill="#10b981"/>'
         . '<polygon points="26,10.5 16,16 16,27 26,21.5" fill="#047857"/>'
@@ -57,13 +55,13 @@ function renderSiteHeader(array $config, string $activePage = 'home', ?string $p
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title><?= e($title) ?></title>
   <meta name="description" content="<?= e((string) $site['description']) ?>">
-  <meta name="theme-color" content="#07080a">
+  <meta name="theme-color" content="#040507">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<?= $faviconSvg ?>">
   <link rel="stylesheet" href="/assets/css/style.css?v=<?= FSGMC_ASSET_VER ?>">
   <script>window.__ASSET_VER__ = <?= json_encode(FSGMC_ASSET_VER) ?>;</script>
 </head>
 <body class="page-<?= e($activePage) ?>">
-  <header class="nav">
+  <header class="nav" id="global-nav">
     <div class="nav-inner">
       <a class="nav-brand" href="/">
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -105,15 +103,30 @@ function renderSiteHeader(array $config, string $activePage = 'home', ?string $p
         >
           <?= e((string) $server['address']) ?>
         </button>
+
+        <button type="button" class="nav-burger" id="nav-burger" aria-label="展开菜单" aria-expanded="false">
+          <span></span>
+          <span></span>
+        </button>
       </div>
+    </div>
+
+    <!-- 移动端抽屉导航 -->
+    <div class="mobile-drawer" id="mobile-drawer" hidden>
+      <a href="/" class="<?= $activePage === 'home' ? 'active' : '' ?>">首页</a>
+      <a href="/community.php" class="<?= $activePage === 'community' ? 'active' : '' ?>">玩家社区</a>
+      <a href="/leaderboard.php" class="<?= $activePage === 'leaderboard' ? 'active' : '' ?>">空岛排行</a>
+      <a href="/status.php" class="<?= $activePage === 'status' ? 'active' : '' ?>">运行监控</a>
+      <a href="/banlist.php" class="<?= $activePage === 'banlist' ? 'active' : '' ?>">封禁公示</a>
+      <a href="/account.php" class="<?= $activePage === 'account' ? 'active' : '' ?>">
+        <?= $player ? ('个人中心 (' . e((string) $player['username']) . ')') : '玩家游戏内绑定登录' ?>
+      </a>
     </div>
   </header>
 <?php
 }
 
 /**
- * 渲染全站统一页脚（开发文档入口置于底部）
- *
  * @param array<string, mixed> $config
  */
 function renderSiteFooter(array $config, bool $with3DPreview = false): void

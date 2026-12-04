@@ -22,6 +22,7 @@ renderSiteHeader($config, 'docs', '服务端插件开发对接文档');
     <!-- 接口总览目录 -->
     <section class="panel">
       <h2 style="margin:0 0 14px;font-size:1.2rem;">接口一览表</h2>
+      <div class="table-wrap">
       <table class="data-table">
         <thead>
           <tr>
@@ -44,6 +45,7 @@ renderSiteHeader($config, 'docs', '服务端插件开发对接文档');
           <tr><td><code>GET/POST</code></td><td><code>/api/plugin/pending-tasks.php</code><br><code>/api/plugin/ack-task.php</code></td><td>拉取官网下发的待执行指令/签到发奖队列，执行后幂等回执确认</td><td>每 10~15s 异步轮询拉取</td></tr>
         </tbody>
       </table>
+      </div>
     </section>
 
     <!-- 1. 鉴权规范 -->
